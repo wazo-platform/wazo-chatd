@@ -220,7 +220,10 @@ class Room(Base):  # type: ignore[misc, valid-type]
 @generic_repr
 class RoomUser(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_room_user'
-    __table_args__ = (Index('chatd_room_user__idx__identity', 'identity'),)
+    __table_args__ = (
+        Index('chatd_room_user__idx__identity', 'identity'),
+        Index('chatd_room_user__idx__uuid', 'uuid'),
+    )
 
     room_uuid: UUIDType = Column(
         UUIDType(),
