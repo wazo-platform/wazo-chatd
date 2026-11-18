@@ -80,9 +80,7 @@ class UserRoomListResource(AuthResource):
         rooms = self._service.list_(
             [token.tenant_uuid], member_uuid=token.user_uuid, **filter_parameters
         )
-        filtered = total = self._service.count(
-            [token.tenant_uuid], member_uuid=token.user_uuid, **filter_parameters
-        )
+        filtered = total = len(rooms)
         return {
             'items': RoomSchema().dump(rooms, many=True),
             'filtered': filtered,

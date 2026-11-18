@@ -54,9 +54,6 @@ class RoomService:
     def list_(self, tenant_uuids, **filter_parameters):
         return self._dao.room.list_(tenant_uuids, **filter_parameters)
 
-    def count(self, tenant_uuids, **filter_parameters):
-        return self._dao.room.count(tenant_uuids, **filter_parameters)
-
     def get(self, tenant_uuids, room_uuid):
         return self._dao.room.get(tenant_uuids, room_uuid)
 

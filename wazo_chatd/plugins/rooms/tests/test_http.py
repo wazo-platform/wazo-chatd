@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from flask import Flask
 
+from wazo_chatd.database.models import Room
 from wazo_chatd.plugins.rooms.http import UserRoomListResource
 from wazo_chatd.plugins.rooms.services import RoomService
 
@@ -64,6 +65,20 @@ class TestUserRoomListResource(unittest.TestCase):
         member_uuid, user_uuids = self._listed()
         assert member_uuid == CALLER_UUID
         assert sorted(user_uuids) == sorted([OTHER_UUID, THIRD_UUID])
+
+    def test_get_counts_the_listed_rooms(self) -> None:
+        self.service.list_.return_value = [Room(users=[]), Room(users=[])]
+
+        result = self._get()
+
+        assert len(result['items']) == 2
+        assert result['total'] == 2
+        assert result['filtered'] == 2
+
+    def test_get_counts_no_room(self) -> None:
+        result = self._get()
+
+        assert result == {'items': [], 'total': 0, 'filtered': 0}
 
     def test_post_looks_up_from_the_caller(self) -> None:
         self._post([OTHER_UUID, THIRD_UUID, CALLER_UUID])

@@ -54,12 +54,6 @@ class RoomDAO:
         )
         return query.options(selectinload(Room.users)).all()
 
-    def count(self, tenant_uuids, member_uuid, user_uuids=(), exact_user_uuids=False):
-        query = self._list_query(
-            tenant_uuids, member_uuid, user_uuids, exact_user_uuids
-        )
-        return query.count()
-
     def _list_query(self, tenant_uuids, member_uuid, user_uuids, exact_user_uuids):
         member_rooms = select(RoomUser.room_uuid).where(RoomUser.uuid == member_uuid)
         query = self.session.query(Room).filter(Room.uuid.in_(member_rooms))

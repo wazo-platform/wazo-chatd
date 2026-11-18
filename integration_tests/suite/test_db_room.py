@@ -246,19 +246,6 @@ class TestRoom(DBIntegrationTest):
             ),
         )
 
-    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
-    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_3}])
-    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])  # fmt: skip
-    @fixtures.db.room(users=[{'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])
-    def test_count_by_user_uuids(self, room_1, *_):
-        result = self._dao.room.count([room_1.tenant_uuid], USER_UUID_1)
-        assert_that(result, equal_to(3))
-
-        result = self._dao.room.count(
-            [room_1.tenant_uuid], USER_UUID_1, user_uuids=[USER_UUID_3]
-        )
-        assert_that(result, equal_to(2))
-
     @rooms_with_another_user(USER_UUID_1, count=1)
     def test_list_of_one_room_and_its_users_sends_two_statements(self, *rooms):
         self._assert_list_and_its_users_send_two_statements(rooms)

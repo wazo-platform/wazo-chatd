@@ -122,6 +122,75 @@ class TestUserRoom(APIIntegrationTest):
             ),
         )
 
+    @fixtures.http.room(users=[USER_1])
+    @fixtures.http.room(users=[USER_2])
+    @fixtures.http.room(users=[USER_1, USER_2])
+    @fixtures.db.room(users=[{'uuid': USER_1['uuid']}, {'uuid': USER_2['uuid']}])
+    def test_list_ignores_rooms_of_other_users(self, room_1, room_2, room_3, _):
+        rooms = self.chatd.rooms.list_from_user()
+        assert_that(
+            rooms,
+            has_entries(
+                items=contains_inanyorder(
+                    has_entries(uuid=room_1['uuid']),
+                    has_entries(uuid=room_2['uuid']),
+                    has_entries(uuid=room_3['uuid']),
+                ),
+                total=equal_to(3),
+                filtered=equal_to(3),
+            ),
+        )
+
+        rooms = self.chatd.rooms.list_from_user(user_uuids=[USER_1['uuid']])
+        assert_that(
+            rooms,
+            has_entries(
+                items=contains_inanyorder(
+                    has_entries(uuid=room_1['uuid']),
+                    has_entries(uuid=room_3['uuid']),
+                ),
+                total=equal_to(2),
+                filtered=equal_to(2),
+            ),
+        )
+
+    @fixtures.db.room(users=[{'uuid': USER_1['uuid']}, {'uuid': USER_2['uuid']}])
+    def test_list_when_user_has_no_room(self, _):
+        rooms = self.chatd.rooms.list_from_user()
+        assert_that(
+            rooms,
+            has_entries(
+                items=empty(),
+                total=equal_to(0),
+                filtered=equal_to(0),
+            ),
+        )
+
+    @fixtures.db.room(users=[{'uuid': USER_1['uuid']}, {'uuid': USER_2['uuid']}])
+    def test_list_by_user_uuid_when_no_room_is_shared(self, _):
+        rooms = self.chatd.rooms.list_from_user(user_uuids=[USER_1['uuid']])
+        assert_that(
+            rooms,
+            has_entries(
+                items=empty(),
+                total=equal_to(0),
+                filtered=equal_to(0),
+            ),
+        )
+
+    @fixtures.http.room(users=[USER_1])
+    @fixtures.db.room(users=[{'uuid': USER_1['uuid']}, {'uuid': USER_2['uuid']}])
+    def test_list_by_own_user_uuid(self, room, _):
+        rooms = self.chatd.rooms.list_from_user(user_uuids=[str(TOKEN_USER_UUID)])
+        assert_that(
+            rooms,
+            has_entries(
+                items=contains_inanyorder(has_entries(uuid=room['uuid'])),
+                total=equal_to(1),
+                filtered=equal_to(1),
+            ),
+        )
+
     def test_create(self):
         room_args = {
             'name': 'test-room',
