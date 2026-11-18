@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import and_, distinct, or_, select, text
 from sqlalchemy.dialects.postgresql import array_agg
-from sqlalchemy.orm import Query, aliased
+from sqlalchemy.orm import Query, aliased, selectinload
 from sqlalchemy.sql.functions import ReturnTypeFromArgs
 
 from wazo_chatd.database.delivery import DeliveryStatus
@@ -52,7 +52,7 @@ class RoomDAO:
         query = self._list_query(
             tenant_uuids, member_uuid, user_uuids, exact_user_uuids
         )
-        return query.all()
+        return query.options(selectinload(Room.users)).all()
 
     def count(self, tenant_uuids, member_uuid, user_uuids=(), exact_user_uuids=False):
         query = self._list_query(

@@ -15,12 +15,14 @@ from hamcrest import (
     contains_string,
     empty,
     equal_to,
+    has_item,
     has_length,
     has_properties,
     instance_of,
     is_not,
     none,
     not_,
+    only_contains,
 )
 from sqlalchemy import event, text
 from sqlalchemy.inspection import inspect
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
 
 from wazo_chatd.database.models import Room, RoomMessage, RoomUser
 from wazo_chatd.exceptions import UnknownRoomException
+from wazo_chatd.plugins.rooms.schemas import RoomSchema
 
 from .helpers import fixtures
 from .helpers.base import TOKEN_SUBTENANT_UUID as TENANT_2
@@ -62,6 +65,16 @@ def rooms_of_four_users(decorated):
         users = [{'uuid': user_uuid} for user_uuid in user_uuids]
         decorated = fixtures.db.room(tenant_uuid=tenant_uuid, users=users)(decorated)
     return decorated
+
+
+def rooms_with_another_user(user_uuid, count):
+    def decorator(decorated):
+        for _ in range(count):
+            users = [{'uuid': user_uuid}, {'uuid': uuid.uuid4()}]
+            decorated = fixtures.db.room(users=users)(decorated)
+        return decorated
+
+    return decorator
 
 
 @contextmanager
@@ -245,6 +258,55 @@ class TestRoom(DBIntegrationTest):
             [room_1.tenant_uuid], USER_UUID_1, user_uuids=[USER_UUID_3]
         )
         assert_that(result, equal_to(2))
+
+    @rooms_with_another_user(USER_UUID_1, count=1)
+    def test_list_of_one_room_and_its_users_sends_two_statements(self, *rooms):
+        self._assert_list_and_its_users_send_two_statements(rooms)
+
+    @rooms_with_another_user(USER_UUID_1, count=10)
+    def test_list_of_ten_rooms_and_their_users_sends_two_statements(self, *rooms):
+        self._assert_list_and_its_users_send_two_statements(rooms)
+
+    @fixtures.db.room(users=[{'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])
+    def test_list_of_no_room_sends_one_statement(self, _):
+        with executed_statements(self._session) as statements:
+            result = self._dao.room.list_([TENANT_1], USER_UUID_1)
+            items = RoomSchema().dump(result, many=True)
+
+        assert_that(items, empty())
+        assert_that(statements, has_length(1))
+
+    def _assert_list_and_its_users_send_two_statements(self, rooms):
+        expected = {
+            str(room.uuid): sorted(str(user.uuid) for user in room.users)
+            for room in rooms
+        }
+        self._session.expire_all()
+
+        with executed_statements(self._session) as statements:
+            result = self._dao.room.list_([TENANT_1], USER_UUID_1)
+            items = RoomSchema().dump(result, many=True)
+
+        assert_that(statements, has_length(2))
+        users_by_room = {
+            item['uuid']: sorted(user['uuid'] for user in item['users'])
+            for item in items
+        }
+        assert_that(users_by_room, equal_to(expected))
+        assert_that(
+            users_by_room.values(),
+            only_contains(all_of(has_length(2), has_item(str(USER_UUID_1)))),
+        )
+
+    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
+    def test_get_sends_one_statement(self, room):
+        room_uuid = room.uuid
+        self._session.expire_all()
+
+        with executed_statements(self._session) as statements:
+            self._dao.room.get([TENANT_1], room_uuid)
+
+        assert_that(statements, has_length(1))
 
     def test_create(self):
         room = Room(tenant_uuid=TENANT_1)
