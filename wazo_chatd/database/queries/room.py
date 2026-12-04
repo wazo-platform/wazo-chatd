@@ -48,26 +48,35 @@ class RoomDAO:
             raise UnknownRoomException(room_uuid)
         return room
 
-    def list_(self, tenant_uuids, **filter_parameters):
-        return self._list_query(tenant_uuids, **filter_parameters).all()
+    def list_(self, tenant_uuids, member_uuid, user_uuids=(), exact_user_uuids=False):
+        query = self._list_query(
+            tenant_uuids, member_uuid, user_uuids, exact_user_uuids
+        )
+        return query.all()
 
-    def count(self, tenant_uuids, **filter_parameters):
-        return self._list_query(tenant_uuids, **filter_parameters).count()
+    def count(self, tenant_uuids, member_uuid, user_uuids=(), exact_user_uuids=False):
+        query = self._list_query(
+            tenant_uuids, member_uuid, user_uuids, exact_user_uuids
+        )
+        return query.count()
 
-    def _list_query(self, tenant_uuids=None, user_uuids=None, exact_user_uuids=False):
-        query = self.session.query(Room)
-        if user_uuids:
-            matcher = array_agg(distinct(RoomUser.uuid)).contains(user_uuids)
+    def _list_query(self, tenant_uuids, member_uuid, user_uuids, exact_user_uuids):
+        member_rooms = select(RoomUser.room_uuid).where(RoomUser.uuid == member_uuid)
+        query = self.session.query(Room).filter(Room.uuid.in_(member_rooms))
+        if user_uuids or exact_user_uuids:
+            all_user_uuids = [member_uuid, *user_uuids]
+            matcher = array_agg(distinct(RoomUser.uuid)).contains(all_user_uuids)
             if exact_user_uuids:
                 matcher = and_(
                     matcher,
                     array_agg(distinct(RoomUser.uuid)).contained_by(  # type: ignore[attr-defined]
-                        user_uuids
+                        all_user_uuids
                     ),
                 )
 
             sub_query = (
                 self.session.query(RoomUser.room_uuid)
+                .filter(RoomUser.room_uuid.in_(member_rooms))
                 .group_by(RoomUser.room_uuid)
                 .having(matcher)
             ).subquery()

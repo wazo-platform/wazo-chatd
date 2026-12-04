@@ -3,20 +3,26 @@
 
 import datetime
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from hamcrest import (
+    all_of,
     assert_that,
     calling,
     contains_exactly,
     contains_inanyorder,
+    contains_string,
     empty,
     equal_to,
+    has_length,
     has_properties,
     instance_of,
     is_not,
     none,
+    not_,
 )
+from sqlalchemy import event, text
 from sqlalchemy.inspection import inspect
 from wazo_test_helpers.hamcrest.raises import raises
 
@@ -31,13 +37,47 @@ from wazo_chatd.exceptions import UnknownRoomException
 from .helpers import fixtures
 from .helpers.base import TOKEN_SUBTENANT_UUID as TENANT_2
 from .helpers.base import TOKEN_TENANT_UUID as TENANT_1
-from .helpers.base import UNKNOWN_UUID, DBIntegrationTest, use_asset
+from .helpers.base import UNKNOWN_UUID, WAZO_UUID, DBIntegrationTest, use_asset
 
 USER_UUID_1 = uuid.uuid4()
 USER_UUID_2 = uuid.uuid4()
 USER_UUID_3 = uuid.uuid4()
+USER_UUID_4 = uuid.uuid4()
+USER_UUID_5 = uuid.uuid4()
 
 UUID = uuid.uuid4()
+
+
+def rooms_of_four_users(decorated):
+    # Tenant 1: rooms of users {1, 2}, {1, 3}, {1, 2, 3} and {2, 3}
+    # Tenant 2: a room of users {1, 4}
+    rooms = [
+        (TENANT_1, [USER_UUID_1, USER_UUID_2]),
+        (TENANT_1, [USER_UUID_1, USER_UUID_3]),
+        (TENANT_1, [USER_UUID_1, USER_UUID_2, USER_UUID_3]),
+        (TENANT_1, [USER_UUID_2, USER_UUID_3]),
+        (TENANT_2, [USER_UUID_1, USER_UUID_4]),
+    ]
+    for tenant_uuid, user_uuids in reversed(rooms):
+        users = [{'uuid': user_uuid} for user_uuid in user_uuids]
+        decorated = fixtures.db.room(tenant_uuid=tenant_uuid, users=users)(decorated)
+    return decorated
+
+
+@contextmanager
+def executed_statements(session):
+    # Every SQL statement sent to the database, with its parameters bound
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(cursor.mogrify(statement, parameters).decode())
+
+    engine = session.get_bind()
+    event.listen(engine, 'before_cursor_execute', record)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, 'before_cursor_execute', record)
 
 
 @use_asset('database')
@@ -68,48 +108,142 @@ class TestRoom(DBIntegrationTest):
             ),
         )
 
-    @fixtures.db.room(tenant_uuid=TENANT_1)
-    @fixtures.db.room(tenant_uuid=TENANT_2)
-    def test_list(self, room_1, room_2):
-        result = self._dao.room.list_([room_1.tenant_uuid])
-        assert_that(result, contains_inanyorder(room_1))
-
-        result = self._dao.room.list_([room_1.tenant_uuid, room_2.tenant_uuid])
-        assert_that(result, contains_inanyorder(room_1, room_2))
-
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_3}])
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])  # fmt: skip
     @fixtures.db.room(users=[{'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])
     def test_list_by_user_uuids(self, room_1, room_2, room_3, _):
-        user_uuids = [USER_UUID_1]
-        result = self._dao.room.list_([room_1.tenant_uuid], user_uuids=user_uuids)
+        result = self._dao.room.list_([room_1.tenant_uuid], USER_UUID_1)
         assert_that(result, contains_inanyorder(room_1, room_2, room_3))
 
-        user_uuids = [USER_UUID_1, USER_UUID_3]
-        result = self._dao.room.list_([room_1.tenant_uuid], user_uuids=user_uuids)
+        result = self._dao.room.list_(
+            [room_1.tenant_uuid], USER_UUID_1, user_uuids=[USER_UUID_3]
+        )
         assert_that(result, contains_inanyorder(room_2, room_3))
 
-    @fixtures.db.room(tenant_uuid=TENANT_1)
-    @fixtures.db.room(tenant_uuid=TENANT_2)
-    def test_count(self, room_1, room_2):
-        result = self._dao.room.count([room_1.tenant_uuid])
-        assert_that(result, equal_to(1))
+    @rooms_of_four_users
+    def test_list_by_one_user_uuid(self, room_12, room_13, room_123, _, room_14):
+        for user_uuid in (USER_UUID_1, str(USER_UUID_1)):
+            result = self._dao.room.list_([TENANT_1], user_uuid)
+            assert_that(result, contains_inanyorder(room_12, room_13, room_123))
 
-        result = self._dao.room.count([room_1.tenant_uuid, room_2.tenant_uuid])
-        assert_that(result, equal_to(2))
+            result = self._dao.room.list_([TENANT_1, TENANT_2], user_uuid)
+            assert_that(
+                result, contains_inanyorder(room_12, room_13, room_123, room_14)
+            )
+
+            result = self._dao.room.list_(None, user_uuid)
+            assert_that(
+                result, contains_inanyorder(room_12, room_13, room_123, room_14)
+            )
+
+            result = self._dao.room.list_([], user_uuid)
+            assert_that(result, empty())
+
+    @fixtures.db.room(
+        users=[
+            {'uuid': USER_UUID_1, 'wazo_uuid': WAZO_UUID},
+            {'uuid': USER_UUID_1, 'wazo_uuid': UUID},
+            {'uuid': USER_UUID_5},
+        ]
+    )
+    def test_list_by_user_uuid_held_twice_in_a_room(self, room):
+        with executed_statements(self._session) as statements:
+            result = self._dao.room.list_([TENANT_1], USER_UUID_1)
+        assert_that(result, contains_exactly(room))
+        # The ORM returns an entity once: the rows are counted too
+        rows = self._session.execute(text(statements[0])).all()
+        assert_that(rows, has_length(1))
+
+        user_uuids = [USER_UUID_5]
+        result = self._dao.room.list_([TENANT_1], USER_UUID_1, user_uuids=user_uuids)
+        assert_that(result, contains_exactly(room))
+
+        result = self._dao.room.list_(
+            [TENANT_1], USER_UUID_1, user_uuids=user_uuids, exact_user_uuids=True
+        )
+        assert_that(result, contains_exactly(room))
+
+    @rooms_of_four_users
+    def test_list_by_many_user_uuids(self, room_12, room_13, room_123, *_):
+        for member_uuid, other_uuid in (
+            (USER_UUID_1, USER_UUID_3),
+            (USER_UUID_3, USER_UUID_1),
+        ):
+            result = self._dao.room.list_(
+                [TENANT_1], member_uuid, user_uuids=[other_uuid]
+            )
+            assert_that(result, contains_inanyorder(room_13, room_123))
+
+        for member_again in (USER_UUID_1, str(USER_UUID_1)):
+            result = self._dao.room.list_(
+                [TENANT_1], USER_UUID_1, user_uuids=[member_again]
+            )
+            assert_that(result, contains_inanyorder(room_12, room_13, room_123))
+
+    @rooms_of_four_users
+    def test_list_by_exact_user_uuids(self, room_12, _, room_123, *__):
+        for member_uuid, other_uuid in (
+            (USER_UUID_1, USER_UUID_2),
+            (USER_UUID_2, USER_UUID_1),
+        ):
+            result = self._dao.room.list_(
+                [TENANT_1], member_uuid, user_uuids=[other_uuid], exact_user_uuids=True
+            )
+            assert_that(result, contains_exactly(room_12))
+
+        result = self._dao.room.list_([TENANT_1], USER_UUID_1, exact_user_uuids=True)
+        assert_that(result, empty())
+
+        result = self._dao.room.list_(
+            [TENANT_1],
+            USER_UUID_1,
+            user_uuids=[USER_UUID_2, USER_UUID_3],
+            exact_user_uuids=True,
+        )
+        assert_that(result, contains_exactly(room_123))
+
+    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
+    def test_list_by_one_user_uuid_does_not_aggregate_the_users(self, room):
+        with executed_statements(self._session) as statements:
+            result = self._dao.room.list_([TENANT_1], USER_UUID_1)
+
+        assert_that(result, contains_exactly(room))
+        assert_that(
+            statements[0],
+            all_of(
+                contains_string(f"chatd_room_user.uuid = '{USER_UUID_1}'"),
+                not_(contains_string('array_agg')),
+            ),
+        )
+
+    @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
+    def test_list_by_user_uuids_reads_the_rooms_of_the_member(self, room):
+        with executed_statements(self._session) as statements:
+            result = self._dao.room.list_(
+                [TENANT_1], USER_UUID_1, user_uuids=[USER_UUID_2]
+            )
+
+        assert_that(result, contains_exactly(room))
+        assert_that(
+            statements[0],
+            all_of(
+                contains_string(f"chatd_room_user.uuid = '{USER_UUID_1}'"),
+                not_(contains_string(f"chatd_room_user.uuid = '{USER_UUID_2}'")),
+            ),
+        )
 
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_3}])
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])  # fmt: skip
     @fixtures.db.room(users=[{'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])
     def test_count_by_user_uuids(self, room_1, *_):
-        user_uuids = [USER_UUID_1]
-        result = self._dao.room.count([room_1.tenant_uuid], user_uuids=user_uuids)
+        result = self._dao.room.count([room_1.tenant_uuid], USER_UUID_1)
         assert_that(result, equal_to(3))
 
-        user_uuids = [USER_UUID_1, USER_UUID_3]
-        result = self._dao.room.count([room_1.tenant_uuid], user_uuids=user_uuids)
+        result = self._dao.room.count(
+            [room_1.tenant_uuid], USER_UUID_1, user_uuids=[USER_UUID_3]
+        )
         assert_that(result, equal_to(2))
 
     def test_create(self):
