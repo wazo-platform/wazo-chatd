@@ -6,6 +6,8 @@ import threading
 import time
 from enum import Enum, auto
 from functools import partial
+from typing import Any
+from uuid import UUID
 
 from xivo.status import Status
 
@@ -240,12 +242,12 @@ class Initiator:
             'Presence initialization completed in %.2fs', time.monotonic() - start
         )
 
-    def initiate_tenants(self, tenants):
-        tenants = {tenant['uuid'] for tenant in tenants}
-        tenants_cached = {str(tenant.uuid) for tenant in self._dao.tenant.list_()}
+    def initiate_tenants(self, tenants: list[dict[str, Any]]) -> None:
+        tenant_uuids = {UUID(tenant['uuid']) for tenant in tenants}
+        tenants_cached = {tenant.uuid for tenant in self._dao.tenant.list_()}
 
-        tenants_missing = tenants - tenants_cached
-        tenants_expired = tenants_cached - tenants
+        tenants_missing = tenant_uuids - tenants_cached
+        tenants_expired = tenants_cached - tenant_uuids
 
         with session_scope():
             new_tenants = []
@@ -265,15 +267,15 @@ class Initiator:
         self._associate_line_endpoint(users)
         self._update_services_users(users)
 
-    def _add_and_remove_users(self, users):
-        users = {(user['uuid'], user['tenant_uuid']) for user in users}
+    def _add_and_remove_users(self, users: list[dict[str, Any]]) -> None:
+        user_keys = {(UUID(user['uuid']), UUID(user['tenant_uuid'])) for user in users}
         users_cached = {
-            (str(uuid), str(tenant_uuid))
+            (uuid, tenant_uuid)
             for uuid, tenant_uuid in self._dao.user.list_uuids_with_tenant_uuids()
         }
 
-        users_missing = users - users_cached
-        users_expired = users_cached - users
+        users_missing = user_keys - users_cached
+        users_expired = users_cached - user_keys
 
         with session_scope():
             # Avoid race condition between init tenant and init user
@@ -295,14 +297,14 @@ class Initiator:
                 expired_uuids.append(uuid)
             self._dao.user.delete_by_uuids(expired_uuids)
 
-    def _add_and_remove_lines(self, users):
+    def _add_and_remove_lines(self, users: list[dict[str, Any]]) -> None:
         lines = {
-            (line['id'], user['uuid'], user['tenant_uuid'])
+            (line['id'], UUID(user['uuid']), UUID(user['tenant_uuid']))
             for user in users
             for line in user['lines']
         }
         lines_cached = {
-            (line.id, str(line.user_uuid), str(line.tenant_uuid))
+            (line.id, line.user_uuid, line.tenant_uuid)
             for line in self._dao.line.list_()
         }
 
@@ -378,8 +380,10 @@ class Initiator:
                 associations.append({'id': line_id, 'endpoint_name': endpoint_name})
             self._dao.line.associate_endpoints(associations)
 
-    def _update_services_users(self, users):
-        desired = {user['uuid']: user['services']['dnd']['enabled'] for user in users}
+    def _update_services_users(self, users: list[dict[str, Any]]) -> None:
+        desired = {
+            UUID(user['uuid']): user['services']['dnd']['enabled'] for user in users
+        }
 
         with session_scope():
             cached = self._dao.user.list_dnd()
@@ -397,18 +401,22 @@ class Initiator:
         self._add_and_remove_sessions(sessions)
         self._update_sessions(sessions)
 
-    def _add_and_remove_sessions(self, sessions):
-        sessions = {
-            (session['uuid'], session['user_uuid'], session['tenant_uuid'])
+    def _add_and_remove_sessions(self, sessions: list[dict[str, Any]]) -> None:
+        session_keys = {
+            (
+                UUID(session['uuid']),
+                UUID(session['user_uuid']),
+                UUID(session['tenant_uuid']),
+            )
             for session in sessions
         }
         sessions_cached = {
-            (str(session.uuid), str(session.user_uuid), str(session.tenant_uuid))
+            (session.uuid, session.user_uuid, session.tenant_uuid)
             for session in self._dao.session.list_()
         }
 
-        sessions_missing = sessions - sessions_cached
-        sessions_expired = sessions_cached - sessions
+        sessions_missing = session_keys - sessions_cached
+        sessions_expired = sessions_cached - session_keys
 
         with session_scope():
             user_uuids = self._dao.user.list_uuids()
@@ -428,12 +436,12 @@ class Initiator:
                 expired_uuids.append(uuid)
             self._dao.session.delete_by_uuids(expired_uuids)
 
-    def _update_sessions(self, sessions):
-        sessions_by_uuid = {session['uuid']: session for session in sessions}
+    def _update_sessions(self, sessions: list[dict[str, Any]]) -> None:
+        sessions_by_uuid = {UUID(session['uuid']): session for session in sessions}
         with session_scope():
             updates = []
             for cached_session in self._dao.session.list_():
-                session = sessions_by_uuid.get(str(cached_session.uuid))
+                session = sessions_by_uuid.get(cached_session.uuid)
                 if session is not None and session['mobile'] != cached_session.mobile:
                     updates.append(
                         {'uuid': cached_session.uuid, 'mobile': session['mobile']}
@@ -444,18 +452,18 @@ class Initiator:
         self._add_and_remove_refresh_tokens(tokens)
         self._update_refresh_tokens(tokens)
 
-    def _add_and_remove_refresh_tokens(self, tokens):
-        tokens = {
-            (token['client_id'], token['user_uuid'], token['tenant_uuid'])
+    def _add_and_remove_refresh_tokens(self, tokens: list[dict[str, Any]]) -> None:
+        token_keys = {
+            (token['client_id'], UUID(token['user_uuid']), UUID(token['tenant_uuid']))
             for token in tokens
         }
         tokens_cached = {
-            (token.client_id, str(token.user_uuid), str(token.tenant_uuid))
+            (token.client_id, token.user_uuid, token.tenant_uuid)
             for token in self._dao.refresh_token.list_()
         }
 
-        tokens_missing = tokens - tokens_cached
-        tokens_expired = tokens_cached - tokens
+        tokens_missing = token_keys - tokens_cached
+        tokens_expired = tokens_cached - token_keys
 
         with session_scope():
             user_uuids = self._dao.user.list_uuids()
@@ -485,14 +493,14 @@ class Initiator:
                 expired_keys.append((client_id, user_uuid))
             self._dao.refresh_token.delete_by_keys(expired_keys)
 
-    def _update_refresh_tokens(self, tokens):
+    def _update_refresh_tokens(self, tokens: list[dict[str, Any]]) -> None:
         tokens_by_key = {
-            (token['user_uuid'], token['client_id']): token for token in tokens
+            (UUID(token['user_uuid']), token['client_id']): token for token in tokens
         }
         with session_scope():
             updates = []
             for cached_token in self._dao.refresh_token.list_():
-                key = (str(cached_token.user_uuid), cached_token.client_id)
+                key = (cached_token.user_uuid, cached_token.client_id)
                 token = tokens_by_key.get(key)
                 if token is not None and token['mobile'] != cached_token.mobile:
                     updates.append(
