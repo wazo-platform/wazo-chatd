@@ -13,5 +13,5 @@ def get_tenant_uuids(recurse=False):
     return [tenant.uuid for tenant in token.visible_tenants(tenant_uuid)]
 
 
-def make_uuid5(tenant_uuid: str, key: str) -> UUID:
+def make_uuid5(tenant_uuid: UUID, key: str) -> UUID:
     return uuid5(NAMESPACE_URL, f'{tenant_uuid}:{key}')

@@ -8,6 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from typing import ClassVar
 from unittest.mock import Mock, patch
+from uuid import UUID
 
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import HTTPError
@@ -20,8 +21,8 @@ from wazo_chatd.plugins.connectors.exceptions import (
 from wazo_chatd.plugins.connectors.registry import ConnectorRegistry
 from wazo_chatd.plugins.connectors.store import ConnectorStore
 
-TENANT_A = 'tenant-a-uuid'
-TENANT_B = 'tenant-b-uuid'
+TENANT_A = UUID('00000000-0000-4000-8000-000000001000')
+TENANT_B = UUID('00000000-0000-4000-8000-000000001001')
 
 
 class _SmsConnector:
@@ -91,7 +92,7 @@ class TestConnectorStoreRefresh(unittest.IsolatedAsyncioTestCase):
         assert result is not None
         assert result.backend == 'sms_backend'
         auth_client.external.get_config.assert_called_once_with(
-            'sms_backend', tenant_uuid=TENANT_A
+            'sms_backend', tenant_uuid=str(TENANT_A)
         )
 
     async def test_none_scope_backend_skips_auth_fetch(self) -> None:
@@ -101,7 +102,7 @@ class TestConnectorStoreRefresh(unittest.IsolatedAsyncioTestCase):
         result = await store.refresh('internal_backend', TENANT_A)
 
         assert result is not None
-        assert result.tenant_uuid == TENANT_A  # type: ignore[attr-defined]
+        assert result.tenant_uuid == str(TENANT_A)  # type: ignore[attr-defined]
         assert result.provider_config == {}  # type: ignore[attr-defined]
         auth_client.external.get_config.assert_not_called()
 
@@ -134,7 +135,7 @@ class TestConnectorStoreRefresh(unittest.IsolatedAsyncioTestCase):
         instance = await store.refresh('sms_backend', TENANT_A)
 
         assert instance is not None
-        assert instance.tenant_uuid == TENANT_A  # type: ignore[attr-defined]
+        assert instance.tenant_uuid == str(TENANT_A)  # type: ignore[attr-defined]
 
     async def test_refetches_after_ttl_expires(self) -> None:
         auth_client = Mock()

@@ -52,19 +52,21 @@ class ConnectorService:
         self._notifier = notifier
         self._auth_client = auth_client
 
-    def get_user_tenant_uuid(self, tenant_uuids: Iterable[str], user_uuid: str) -> str:
+    def get_user_tenant_uuid(
+        self, tenant_uuids: Iterable[UUID], user_uuid: UUID
+    ) -> UUID:
         visible_tenants = list(tenant_uuids)
         try:
             user = self._dao.user.get(visible_tenants, user_uuid)
-            return str(user.tenant_uuid)
+            return user.tenant_uuid
         except UnknownUserException:
             logger.debug(
                 'User %s not in wazo-chatd cache, querying wazo-auth', user_uuid
             )
 
         try:
-            user_data = self._auth_client.users.get(user_uuid)
-            tenant_uuid = str(user_data['tenant_uuid'])
+            user_data = self._auth_client.users.get(str(user_uuid))
+            tenant_uuid = UUID(user_data['tenant_uuid'])
         except HTTPError as e:
             if (status := getattr(e.response, 'status_code', None)) == 404:
                 raise UnknownUserException(user_uuid)
@@ -81,13 +83,13 @@ class ConnectorService:
         return tenant_uuid
 
     def resolve_users_by_identities(
-        self, identities: Iterable[str], tenant_uuid: str | None = None
+        self, identities: Iterable[str], tenant_uuid: UUID | None = None
     ) -> dict[str, User]:
         return self._dao.user_identity.resolve_users_by_identities(
             identities, tenant_uuid=tenant_uuid
         )
 
-    def resolve_room_participants(self, body: dict, tenant_uuid: str) -> None:
+    def resolve_room_participants(self, body: dict, tenant_uuid: UUID) -> None:
         users = body.get('users', [])
         to_resolve = [u for u in users if u.get('identity') and not u.get('uuid')]
         if not to_resolve:
@@ -106,8 +108,8 @@ class ConnectorService:
 
     def list_identities(
         self,
-        tenant_uuids: list[str],
-        user_uuid: str | None = None,
+        tenant_uuids: list[UUID],
+        user_uuid: UUID | None = None,
         only_registered: bool = False,
         **filter_parameters: Any,
     ) -> list[UserIdentity]:
@@ -120,7 +122,7 @@ class ConnectorService:
 
     def count_identities(
         self,
-        tenant_uuids: list[str],
+        tenant_uuids: list[UUID],
         **filter_parameters: Any,
     ) -> int:
         return self._dao.user_identity.count(
@@ -135,9 +137,9 @@ class ConnectorService:
 
     def get_identity(
         self,
-        tenant_uuids: list[str],
-        identity_uuid: str,
-        user_uuid: str | None = None,
+        tenant_uuids: list[UUID],
+        identity_uuid: UUID,
+        user_uuid: UUID | None = None,
     ) -> UserIdentity:
         return self._dao.user_identity.get(
             tenant_uuids, identity_uuid, user_uuid=user_uuid
@@ -180,7 +182,7 @@ class ConnectorService:
         sender_identity: UserIdentity,
     ) -> None:
         backend = str(sender_identity.backend)
-        sender_uuid = str(message.user_uuid)
+        sender_uuid: UUID = message.user_uuid  # type: ignore[assignment]
         recipient_identities = self._resolve_outbound_recipients(
             room, sender_uuid, backend
         )
@@ -208,13 +210,13 @@ class ConnectorService:
         message: RoomMessage,
         sender_identity: UserIdentity,
         room: Room,
-        sender_uuid: str,
+        sender_uuid: UUID,
     ) -> dict[str, str]:
         extra: dict[str, str] = {
             'outbound_idempotency_key': str(message.uuid) if message.uuid else '',
         }
         has_internal_recipient = any(
-            str(u.uuid) != sender_uuid and not u.identity for u in room.users
+            u.uuid != sender_uuid and not u.identity for u in room.users
         )
         if has_internal_recipient:
             extra['message_signature'] = generate_message_signature(
@@ -225,13 +227,13 @@ class ConnectorService:
     def _resolve_outbound_recipients(
         self,
         room: Room,
-        sender_uuid: str,
+        sender_uuid: UUID,
         backend: str,
     ) -> list[str]:
-        others = [u for u in room.users if str(u.uuid) != sender_uuid]
+        others = [u for u in room.users if u.uuid != sender_uuid]
         identities = [str(u.identity) for u in others if u.identity]
 
-        internal_uuids = [str(u.uuid) for u in others if not u.identity]
+        internal_uuids = [u.uuid for u in others if not u.identity]
         if internal_uuids:
             resolved = self._dao.user_identity.list_identities_by_users(
                 internal_uuids, backend
@@ -242,16 +244,16 @@ class ConnectorService:
 
     def list_room_identities(
         self,
-        tenant_uuids: list[str],
-        room_uuid: str,
-        user_uuid: str,
+        tenant_uuids: list[UUID],
+        room_uuid: UUID,
+        user_uuid: UUID,
     ) -> list[UserIdentity]:
         room = self._dao.room.get(tenant_uuids, room_uuid)
 
-        if user_uuid not in {str(u.uuid) for u in room.users}:
+        if user_uuid not in {u.uuid for u in room.users}:
             raise UnknownRoomException(room_uuid)
 
-        others = [u for u in room.users if str(u.uuid) != user_uuid]
+        others = [u for u in room.users if u.uuid != user_uuid]
         # Single-recipient invariant: group rooms can't surface a sender
         # identity since dispatching to multiple recipients is not supported.
         # Drop this check when multi-recipient delivery lands.
@@ -267,7 +269,7 @@ class ConnectorService:
             else set()
         )
         db_user_ids = [
-            str(u.uuid)
+            u.uuid
             for u in others
             if not u.identity or str(u.identity) in bound_identities
         ]
@@ -285,7 +287,7 @@ class ConnectorService:
                     self._registry.resolve_reachable_types(identity)
                 )
             else:
-                types_per_participant.append(db_types.get(str(u.uuid), set()))
+                types_per_participant.append(db_types.get(u.uuid, set()))
 
         reachable_types = set.intersection(*types_per_participant)
         if not reachable_types:
@@ -315,13 +317,13 @@ class ConnectorService:
         external_identities = [str(u.identity) for u in external]
         bound_identities = (
             self._dao.user_identity.list_bound_identities(
-                external_identities, [str(room.tenant_uuid)]
+                external_identities, [room.tenant_uuid]
             )
             if external_identities
             else set()
         )
 
-        types_by_participant: dict[str, set[str]] = {}
+        types_by_participant: dict[UUID, set[str]] = {}
 
         for user in external:
             identity = str(user.identity)
@@ -331,22 +333,21 @@ class ConnectorService:
                 reachable = self._registry.resolve_reachable_types(identity)
                 if not reachable:
                     raise UnreachableParticipantException(identity)
-                types_by_participant[str(user.uuid)] = reachable
+                types_by_participant[user.uuid] = reachable
 
         internal = [u for u in participants if not u.identity]
         needs_db_lookup.extend(internal)
 
         if needs_db_lookup:
-            db_types = self._dao.user_identity.list_types_by_users(
-                [str(u.uuid) for u in needs_db_lookup]
-            )
-            for user in needs_db_lookup:
-                user_types = db_types.get(str(user.uuid), set())
+            lookup_uuids: list[UUID] = [u.uuid for u in needs_db_lookup]  # type: ignore[misc]
+            db_types = self._dao.user_identity.list_types_by_users(lookup_uuids)
+            for user, user_uuid in zip(needs_db_lookup, lookup_uuids):
+                user_types = db_types.get(user_uuid, set())
                 if not user_types:
                     raise UnreachableParticipantException(
-                        str(user.identity or user.uuid)
+                        str(user.identity or user_uuid)
                     )
-                types_by_participant[str(user.uuid)] = user_types
+                types_by_participant[user_uuid] = user_types
 
         common_types: set[str] | None = None
         for types in types_by_participant.values():
@@ -361,26 +362,26 @@ class ConnectorService:
     def validate_identity_reachability(
         self,
         room: Room,
-        user_uuid: str,
+        user_uuid: UUID,
         sender_identity_uuid: UUID,
     ) -> UserIdentity:
         record = self._dao.user_identity.find(sender_identity_uuid, user_uuid=user_uuid)
         if not record:
-            raise InvalidIdentityException(str(sender_identity_uuid))
+            raise InvalidIdentityException(sender_identity_uuid)
 
         sender_backend = str(record.backend)
         sender_type = str(record.type_)
-        others = [u for u in room.users if str(u.uuid) != user_uuid]
+        others = [u for u in room.users if u.uuid != user_uuid]
 
         internal = [u for u in others if not u.identity]
         external = [u for u in others if u.identity]
 
         if internal:
             internal_types = self._dao.user_identity.list_types_by_users(
-                [str(u.uuid) for u in internal]
+                [u.uuid for u in internal]
             )
             for user in internal:
-                user_types = internal_types.get(str(user.uuid), set())
+                user_types = internal_types.get(user.uuid, set())
                 if sender_type not in user_types:
                     raise UnreachableParticipantException(
                         str(user.uuid), sender_backend

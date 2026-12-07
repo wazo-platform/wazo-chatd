@@ -7,6 +7,7 @@ import unittest
 import uuid
 from typing import ClassVar
 from unittest.mock import Mock
+from uuid import UUID
 
 import pytest
 
@@ -15,6 +16,14 @@ from wazo_chatd.plugins.connectors.exceptions import (
     UnreachableParticipantException,
 )
 from wazo_chatd.plugins.connectors.services import ConnectorService
+
+USER_UUID = UUID('00000000-0000-4000-8000-000000001000')
+ROOM_UUID = UUID('00000000-0000-4000-8000-000000001001')
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000001002')
+SENDER_UUID = UUID('00000000-0000-4000-8000-000000001003')
+EXT_UUID = UUID('00000000-0000-4000-8000-000000001004')
+RECIPIENT_UUID = UUID('00000000-0000-4000-8000-000000001005')
+OTHER_UUID = UUID('00000000-0000-4000-8000-000000001006')
 
 
 class _SmsConnector:
@@ -29,7 +38,7 @@ class _SmsConnector:
 
 
 def _make_room_user(
-    uuid: str = 'user-uuid',
+    uuid: UUID = USER_UUID,
     identity: str | None = None,
 ) -> Mock:
     user = Mock()
@@ -40,15 +49,15 @@ def _make_room_user(
 
 def _make_room(users: list[Mock] | None = None) -> Mock:
     room = Mock()
-    room.uuid = 'room-uuid'
-    room.tenant_uuid = 'tenant-uuid'
+    room.uuid = ROOM_UUID
+    room.tenant_uuid = TENANT_UUID
     room.users = users or []
     return room
 
 
 def _build_service(
     room: Mock | None = None,
-    types_by_user: dict[str, list[str]] | None = None,
+    types_by_user: dict[UUID, list[str]] | None = None,
     identity_bound: dict[str, bool] | None = None,
     sender_identities: list[Mock] | None = None,
 ) -> ConnectorService:
@@ -76,13 +85,10 @@ def _build_service(
     return ConnectorService(dao, registry, Mock(), Mock())
 
 
-SENDER_UUID = 'sender-uuid'
-
-
 class TestListRoomIdentities(unittest.TestCase):
     def test_truly_external_participant_returns_sender_identities(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        external = _make_room_user(uuid='ext-uuid', identity='+15559876')
+        external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[sender, external])
 
         identity_mock = _make_identity()
@@ -92,54 +98,54 @@ class TestListRoomIdentities(unittest.TestCase):
             sender_identities=[identity_mock],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == [identity_mock]
 
     def test_wazo_user_with_sms_identity_returns_sender_identities(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         identity_mock = _make_identity()
         service = _build_service(
             room=room,
-            types_by_user={'recipient-uuid': ['sms']},
+            types_by_user={RECIPIENT_UUID: ['sms']},
             sender_identities=[identity_mock],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == [identity_mock]
 
     def test_wazo_user_with_identity_bound(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid', identity='+15559876')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID, identity='+15559876')
         room = _make_room(users=[sender, recipient])
 
         identity_mock = _make_identity()
         service = _build_service(
             room=room,
             identity_bound={'+15559876': True},
-            types_by_user={'recipient-uuid': ['sms']},
+            types_by_user={RECIPIENT_UUID: ['sms']},
             sender_identities=[identity_mock],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == [identity_mock]
 
     def test_internal_only_room_returns_empty(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        other = _make_room_user(uuid='other-uuid')
+        other = _make_room_user(uuid=OTHER_UUID)
         room = _make_room(users=[sender, other])
 
         service = _build_service(
             room=room,
-            types_by_user={'other-uuid': []},
+            types_by_user={OTHER_UUID: []},
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == []
 
@@ -155,13 +161,13 @@ class TestListRoomIdentities(unittest.TestCase):
             sender_identities=[Mock()],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == []
 
     def test_sender_has_no_matching_identities_returns_empty(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        external = _make_room_user(uuid='ext-uuid', identity='+15559876')
+        external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[sender, external])
 
         service = _build_service(
@@ -170,7 +176,7 @@ class TestListRoomIdentities(unittest.TestCase):
             sender_identities=[],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == []
 
@@ -184,11 +190,11 @@ class TestListRoomIdentities(unittest.TestCase):
         from wazo_chatd.exceptions import UnknownRoomException
 
         with self.assertRaises(UnknownRoomException):
-            service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+            service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
     def test_filters_out_identities_for_unregistered_backends(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         unregistered_identity = Mock()
@@ -197,11 +203,11 @@ class TestListRoomIdentities(unittest.TestCase):
         registered_identity.backend = 'sms_backend'
         service = _build_service(
             room=room,
-            types_by_user={'recipient-uuid': ['sms']},
+            types_by_user={RECIPIENT_UUID: ['sms']},
             sender_identities=[unregistered_identity, registered_identity],
         )
 
-        result = service.list_room_identities(['tenant-uuid'], 'room-uuid', SENDER_UUID)
+        result = service.list_room_identities([TENANT_UUID], ROOM_UUID, SENDER_UUID)
 
         assert result == [registered_identity]
 
@@ -216,13 +222,13 @@ def _make_identity(backend: str = 'sms_backend', type_: str = 'sms') -> Mock:
 class TestValidateIdentityReachability(unittest.TestCase):
     def test_both_internal_users_share_type_passes(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         identity = _make_identity('sms_backend')
         service = _build_service(
             room=room,
-            types_by_user={'recipient-uuid': ['sms']},
+            types_by_user={RECIPIENT_UUID: ['sms']},
         )
         service._dao.user_identity.find.return_value = identity
 
@@ -230,13 +236,13 @@ class TestValidateIdentityReachability(unittest.TestCase):
 
     def test_recipient_missing_type_raises(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         identity = _make_identity('sms_backend')
         service = _build_service(
             room=room,
-            types_by_user={'recipient-uuid': []},
+            types_by_user={RECIPIENT_UUID: []},
         )
         service._dao.user_identity.find.return_value = identity
 
@@ -245,7 +251,7 @@ class TestValidateIdentityReachability(unittest.TestCase):
 
     def test_external_participant_reachable_passes(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        external = _make_room_user(uuid='ext-uuid', identity='+15559876')
+        external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[sender, external])
 
         identity = _make_identity('sms_backend')
@@ -259,13 +265,13 @@ class TestValidateIdentityReachability(unittest.TestCase):
 
     def test_find_filters_by_user_uuid(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         identity = _make_identity()
         service = _build_service(
             room=room,
-            types_by_user={'recipient-uuid': ['sms']},
+            types_by_user={RECIPIENT_UUID: ['sms']},
         )
         service._dao.user_identity.find.return_value = identity
 
@@ -278,7 +284,7 @@ class TestValidateIdentityReachability(unittest.TestCase):
 
     def test_invalid_identity_uuid_raises(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        recipient = _make_room_user(uuid='recipient-uuid')
+        recipient = _make_room_user(uuid=RECIPIENT_UUID)
         room = _make_room(users=[sender, recipient])
 
         service = _build_service(room=room)
@@ -300,7 +306,7 @@ class TestValidateRoomReachability(unittest.TestCase):
 
     def test_external_participant_reachable_passes(self) -> None:
         user_a = _make_room_user(uuid='user-a')
-        external = _make_room_user(uuid='ext-uuid', identity='+15559876')
+        external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[user_a, external])
 
         service = _build_service(
@@ -314,7 +320,7 @@ class TestValidateRoomReachability(unittest.TestCase):
 
     def test_external_participant_unreachable_raises(self) -> None:
         user_a = _make_room_user(uuid='user-a')
-        external = _make_room_user(uuid='ext-uuid', identity='not-reachable')
+        external = _make_room_user(uuid=EXT_UUID, identity='not-reachable')
         room = _make_room(users=[user_a, external])
 
         service = _build_service(room=room)
@@ -326,7 +332,7 @@ class TestValidateRoomReachability(unittest.TestCase):
     def test_group_room_with_external_is_rejected(self) -> None:
         user_a = _make_room_user(uuid='user-a')
         user_b = _make_room_user(uuid='user-b')
-        external = _make_room_user(uuid='ext-uuid', identity='+15559876')
+        external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[user_a, user_b, external])
 
         service = _build_service(

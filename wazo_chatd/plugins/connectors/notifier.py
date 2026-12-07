@@ -42,21 +42,21 @@ class UserIdentityNotifier:
     def created(self, identity: UserIdentity) -> None:
         identity_data = user_identity_schema.dump(identity)
         event = UserIdentityCreatedEvent(
-            identity_data, str(identity.tenant_uuid), str(identity.user_uuid)
+            identity_data, identity.tenant_uuid, identity.user_uuid
         )
         self._bus.publish(event)
 
     def updated(self, identity: UserIdentity) -> None:
         identity_data = user_identity_schema.dump(identity)
         event = UserIdentityUpdatedEvent(
-            identity_data, str(identity.tenant_uuid), str(identity.user_uuid)
+            identity_data, identity.tenant_uuid, identity.user_uuid
         )
         self._bus.publish(event)
 
     def deleted(self, identity: UserIdentity) -> None:
         identity_data = user_identity_schema.dump(identity)
         event = UserIdentityDeletedEvent(
-            identity_data, str(identity.tenant_uuid), str(identity.user_uuid)
+            identity_data, identity.tenant_uuid, identity.user_uuid
         )
         self._bus.publish(event)
 
@@ -68,9 +68,7 @@ class AsyncNotifier:
     async def room_created(self, room: Room) -> None:
         room_data = RoomSchema().dump(room)
         for user in room.users:
-            event = UserRoomCreatedEvent(
-                room_data, str(room.tenant_uuid), str(user.uuid)
-            )
+            event = UserRoomCreatedEvent(room_data, room.tenant_uuid, user.uuid)
             await self._publish(event)
 
     async def message_created(self, room: Room, message: RoomMessage) -> None:
@@ -97,10 +95,10 @@ class AsyncNotifier:
         }
         event = MessageDeliveryStatusEvent(
             delivery_data=delivery_data,
-            room_uuid=str(room.uuid),
-            message_uuid=str(meta.message_uuid),
-            tenant_uuid=str(room.tenant_uuid),
-            user_uuid=str(meta.message.user_uuid),
+            room_uuid=room.uuid,
+            message_uuid=meta.message_uuid,
+            tenant_uuid=room.tenant_uuid,
+            user_uuid=meta.message.user_uuid,
         )
         await self._publish(event)
 
@@ -112,10 +110,8 @@ class AsyncNotifier:
         return cast(MessageDict, MessageSchema().dump(message))
 
     async def _notify_message_delivered(self, message: RoomMessage, room: Room) -> None:
-        sender_uuid = str(message.user_uuid)
-        recipients = [
-            u for u in room.users if not u.identity and str(u.uuid) != sender_uuid
-        ]
+        sender_uuid = message.user_uuid
+        recipients = [u for u in room.users if not u.identity and u.uuid != sender_uuid]
         if not recipients:
             return
 

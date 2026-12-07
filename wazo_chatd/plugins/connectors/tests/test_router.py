@@ -8,6 +8,7 @@ import unittest
 import uuid
 from typing import ClassVar
 from unittest.mock import Mock
+from uuid import UUID
 
 import pytest
 
@@ -32,6 +33,10 @@ from wazo_chatd.plugins.connectors.types import (
     TransportData,
     WebhookData,
 )
+
+USER_UUID = UUID('00000000-0000-4000-8000-000000001000')
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000001001')
+EXT_UUID = UUID('00000000-0000-4000-8000-000000001002')
 
 
 class _SmsConnector:
@@ -88,7 +93,7 @@ class _EmailConnector:
 
 
 def _make_room_user(
-    uuid: str = 'user-uuid',
+    uuid: UUID = USER_UUID,
     identity: str | None = None,
 ) -> Mock:
     user = Mock()
@@ -131,8 +136,8 @@ class TestConnectorRouterDispatchWebhook(unittest.TestCase):
     def setUp(self) -> None:
         self.registry = ConnectorRegistry()
         self.dao = Mock()
-        self.dao.user_identity.find_tenant_by_identity.return_value = 'tenant-uuid'
-        self.dao.room.find_tenant_by_external_id.return_value = 'tenant-uuid'
+        self.dao.user_identity.find_tenant_by_identity.return_value = TENANT_UUID
+        self.dao.room.find_tenant_by_external_id.return_value = TENANT_UUID
         self.router = _build_router(registry=self.registry, dao=self.dao)
         instance = Mock()
         instance.verify_signature.return_value = True
@@ -249,8 +254,8 @@ class TestConnectorRouterWebhookVerify(unittest.TestCase):
         self.registry = ConnectorRegistry()
         self.registry.register_backend(_SmsConnector)  # type: ignore[arg-type]
         self.dao = Mock()
-        self.dao.user_identity.find_tenant_by_identity.return_value = 'tenant-uuid'
-        self.dao.room.find_tenant_by_external_id.return_value = 'tenant-uuid'
+        self.dao.user_identity.find_tenant_by_identity.return_value = TENANT_UUID
+        self.dao.room.find_tenant_by_external_id.return_value = TENANT_UUID
 
         self.instance = Mock()
         self.instance.verifies_signatures = True
@@ -281,7 +286,7 @@ class TestConnectorRouterWebhookVerify(unittest.TestCase):
         self.dao.user_identity.find_tenant_by_identity.assert_called_once_with(
             '+15551234', 'sms_backend'
         )
-        self.router._store.get.assert_called_once_with('sms_backend', 'tenant-uuid')
+        self.router._store.get.assert_called_once_with('sms_backend', TENANT_UUID)
         self.instance.verify_signature.assert_called_once_with(data)
         self.manager.enqueue_message.assert_called_once()
 
@@ -303,7 +308,7 @@ class TestConnectorRouterWebhookVerify(unittest.TestCase):
 
     def test_unknown_backend_raises_parse_error(self) -> None:
         self.router._store.get.side_effect = BackendNotConfiguredException(
-            'sms_backend', 'tenant-uuid'
+            'sms_backend', TENANT_UUID
         )
 
         with pytest.raises(ConnectorParseError):
@@ -348,7 +353,7 @@ class TestConnectorRouterValidateOutbound(unittest.TestCase):
         room = _make_room(
             [
                 _make_room_user('user-a'),
-                _make_room_user('ext-uuid', identity='+15559876'),
+                _make_room_user(EXT_UUID, identity='+15559876'),
             ]
         )
         ctx = MessageContext(room, Mock(), sender_identity_uuid=None)
@@ -397,19 +402,19 @@ class TestConnectorRouterListConnectors(unittest.TestCase):
     def test_batch_find_called_with_all_uncached_pairs(self) -> None:
         self.router._store.peek.return_value = None
 
-        self.router.list_connectors('tenant-uuid')
+        self.router.list_connectors(TENANT_UUID)
 
         self.router._store.batch_find.assert_called_once()
         pairs = self.router._store.batch_find.call_args[0][0]
         assert set(pairs) == {
-            ('tenant-uuid', 'sms_backend'),
-            ('tenant-uuid', 'email_backend'),
+            (TENANT_UUID, 'sms_backend'),
+            (TENANT_UUID, 'email_backend'),
         }
 
     def test_all_cached_skips_batch_and_reports_configured(self) -> None:
         self.router._store.peek.return_value = Mock()
 
-        result = self.router.list_connectors('tenant-uuid')
+        result = self.router.list_connectors(TENANT_UUID)
 
         self.router._store.batch_find.assert_not_called()
         assert all(item['configured'] for item in result)
@@ -422,7 +427,7 @@ class TestConnectorRouterListConnectors(unittest.TestCase):
         router._store = Mock()
         router._store.peek.return_value = Mock()
 
-        result = router.list_connectors('tenant-uuid')
+        result = router.list_connectors(TENANT_UUID)
 
         modes = {item['name']: item['mode'] for item in result}
         assert modes == {'sms_backend': 'poll', 'email_backend': 'webhook'}
@@ -430,7 +435,7 @@ class TestConnectorRouterListConnectors(unittest.TestCase):
     def test_returns_configured_false_when_peek_returns_none(self) -> None:
         self.router._store.peek.return_value = None
 
-        result = self.router.list_connectors('tenant-uuid')
+        result = self.router.list_connectors(TENANT_UUID)
 
         assert not any(item['configured'] for item in result)
 
@@ -444,7 +449,7 @@ class TestConnectorRouterListConnectors(unittest.TestCase):
         self.router._registry.register_backend(_ZeroConfigConnector)  # type: ignore[arg-type]
         self.router._store.peek.return_value = None
 
-        result = self.router.list_connectors('tenant-uuid')
+        result = self.router.list_connectors(TENANT_UUID)
 
         zero = next(item for item in result if item['name'] == 'zero_cfg')
         assert zero['configured'] is True
@@ -459,10 +464,10 @@ class TestConnectorRouterListConnectors(unittest.TestCase):
         self.router._registry.register_backend(_ZeroConfigConnector)  # type: ignore[arg-type]
         self.router._store.peek.return_value = None
 
-        self.router.list_connectors('tenant-uuid')
+        self.router.list_connectors(TENANT_UUID)
 
         pairs = self.router._store.batch_find.call_args[0][0]
-        assert ('tenant-uuid', 'zero_cfg') not in pairs
+        assert (TENANT_UUID, 'zero_cfg') not in pairs
 
 
 class TestConnectorRouterGetAuthSchema(unittest.TestCase):
@@ -487,15 +492,15 @@ class TestConnectorRouterValidateTenantBackend(unittest.TestCase):
         self.router._store = Mock()
 
     def test_delegates_to_store_get(self) -> None:
-        self.router.validate_tenant_backend('tenant-uuid', 'sms_backend')
+        self.router.validate_tenant_backend(TENANT_UUID, 'sms_backend')
 
-        self.router._store.get.assert_called_once_with('sms_backend', 'tenant-uuid')
+        self.router._store.get.assert_called_once_with('sms_backend', TENANT_UUID)
 
     def test_propagates_get_exceptions(self) -> None:
         self.router._store.get.side_effect = RuntimeError('boom')
 
         with self.assertRaises(RuntimeError):
-            self.router.validate_tenant_backend('tenant-uuid', 'sms_backend')
+            self.router.validate_tenant_backend(TENANT_UUID, 'sms_backend')
 
 
 class TestConnectorRouterReconcileAfterCreate(unittest.TestCase):
@@ -530,15 +535,15 @@ class TestConnectorRouterReconcileAfterDelete(unittest.TestCase):
         self.dao.user_identity.has_identities_for_backend.return_value = False
         self.router._store.peek.return_value = Mock()
 
-        self.router.reconcile_after_delete('tenant-uuid', 'sms_backend')
+        self.router.reconcile_after_delete(TENANT_UUID, 'sms_backend')
 
-        self.router._store.drop.assert_called_once_with('sms_backend', 'tenant-uuid')
+        self.router._store.drop.assert_called_once_with('sms_backend', TENANT_UUID)
 
     def test_noop_when_no_identity_and_store_empty(self) -> None:
         self.dao.user_identity.has_identities_for_backend.return_value = False
         self.router._store.peek.return_value = None
 
-        self.router.reconcile_after_delete('tenant-uuid', 'sms_backend')
+        self.router.reconcile_after_delete(TENANT_UUID, 'sms_backend')
 
         self.router._store.drop.assert_not_called()
 
@@ -546,7 +551,7 @@ class TestConnectorRouterReconcileAfterDelete(unittest.TestCase):
         self.dao.user_identity.has_identities_for_backend.return_value = True
         self.router._store.peek.return_value = Mock()
 
-        self.router.reconcile_after_delete('tenant-uuid', 'sms_backend')
+        self.router.reconcile_after_delete(TENANT_UUID, 'sms_backend')
 
         self.router._store.drop.assert_not_called()
 
@@ -554,7 +559,7 @@ class TestConnectorRouterReconcileAfterDelete(unittest.TestCase):
         self.dao.user_identity.has_identities_for_backend.return_value = False
         self.router._store.peek.return_value = None
 
-        self.router.reconcile_after_delete('tenant-uuid', 'sms_backend')
+        self.router.reconcile_after_delete(TENANT_UUID, 'sms_backend')
 
         self.router._delivery_runner.resync_pollers.assert_called_once()
         self.router._listener_runner.resync.assert_called_once()
@@ -569,16 +574,16 @@ class TestConnectorRouterInvalidateBackendCache(unittest.TestCase):
     def test_drops_and_resyncs_when_cached(self) -> None:
         self.router._store.peek.return_value = Mock()
 
-        self.router.invalidate_backend_cache('tenant-uuid', 'sms_backend')
+        self.router.invalidate_backend_cache(TENANT_UUID, 'sms_backend')
 
-        self.router._store.drop.assert_called_once_with('sms_backend', 'tenant-uuid')
+        self.router._store.drop.assert_called_once_with('sms_backend', TENANT_UUID)
         self.router._delivery_runner.resync_pollers.assert_called_once()
         self.router._listener_runner.resync.assert_called_once()
 
     def test_noop_when_not_cached(self) -> None:
         self.router._store.peek.return_value = None
 
-        self.router.invalidate_backend_cache('tenant-uuid', 'sms_backend')
+        self.router.invalidate_backend_cache(TENANT_UUID, 'sms_backend')
 
         self.router._store.drop.assert_not_called()
         self.router._delivery_runner.resync_pollers.assert_not_called()
@@ -613,7 +618,7 @@ class TestConnectorRouterEmptyRegistry(unittest.TestCase):
         router.start()
         router.stop()
         router.reconcile_after_create()
-        router.reconcile_after_delete('tenant-uuid', 'sms_backend')
+        router.reconcile_after_delete(TENANT_UUID, 'sms_backend')
 
     def test_empty_registry_provide_status_reports_ok(self) -> None:
         router = _build_router(registry=ConnectorRegistry())
@@ -658,7 +663,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
 
     def test_unknown_backend_raises_no_such_connector(self) -> None:
         with pytest.raises(NoSuchConnectorException):
-            self.router.list_connector_identities('tenant-uuid', 'nonexistent')
+            self.router.list_connector_identities(TENANT_UUID, 'nonexistent')
 
     def test_backend_missing_list_method_raises_identities_not_supported(self) -> None:
         class _MinimalConnector:
@@ -667,7 +672,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         self.router._store.get.return_value = _MinimalConnector()
 
         with pytest.raises(ConnectorIdentitiesNotSupportedException):
-            self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+            self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
     def test_backend_raising_not_implemented_raises_identities_not_supported(
         self,
@@ -677,7 +682,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         self.router._store.get.return_value = connector
 
         with pytest.raises(ConnectorIdentitiesNotSupportedException):
-            self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+            self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
     def test_backend_raising_unexpected_error_raises_identities_unavailable(
         self,
@@ -687,17 +692,17 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         self.router._store.get.return_value = connector
 
         with pytest.raises(ConnectorIdentitiesUnavailableException):
-            self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+            self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
     def test_tenant_without_external_config_propagates_backend_not_configured(
         self,
     ) -> None:
         self.router._store.get.side_effect = BackendNotConfiguredException(
-            'sms_backend', 'tenant-uuid'
+            'sms_backend', TENANT_UUID
         )
 
         with pytest.raises(BackendNotConfiguredException):
-            self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+            self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
     def test_returns_backend_identities_with_null_binding_when_unbound(self) -> None:
         connector = Mock()
@@ -707,7 +712,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         ]
         self.router._store.get.return_value = connector
 
-        result = self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+        result = self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
         assert result == [
             {'identity': '+15551234', 'capabilities': ['sms'], 'binding': None},
@@ -728,7 +733,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         bound.user_uuid = uuid.UUID('00000000-0000-0000-0000-000000000002')
         self.dao.user_identity.list_.return_value = [bound]
 
-        result = self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+        result = self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
         assert result == [
             {
@@ -751,7 +756,7 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         ]
         self.router._store.get.return_value = connector
 
-        result = self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+        result = self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
         assert result == [
             {'identity': '+15551234', 'capabilities': ['sms'], 'binding': None},
@@ -763,8 +768,8 @@ class TestConnectorRouterListConnectorIdentities(unittest.TestCase):
         connector.list_backend_identities.return_value = []
         self.router._store.get.return_value = connector
 
-        self.router.list_connector_identities('tenant-uuid', 'sms_backend')
+        self.router.list_connector_identities(TENANT_UUID, 'sms_backend')
 
         self.dao.user_identity.list_.assert_called_once_with(
-            tenant_uuids=['tenant-uuid'], backends=['sms_backend']
+            tenant_uuids=[TENANT_UUID], backends=['sms_backend']
         )

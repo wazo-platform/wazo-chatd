@@ -6,8 +6,19 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import Mock
+from uuid import UUID
 
 from wazo_chatd.plugins.connectors.notifier import AsyncNotifier, UserIdentityNotifier
+
+IDENTITY_UUID = UUID('00000000-0000-4000-8000-000000001000')
+USER_UUID = UUID('00000000-0000-4000-8000-000000001001')
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000001002')
+MSG_UUID = UUID('00000000-0000-4000-8000-000000001003')
+WAZO_UUID = UUID('00000000-0000-4000-8000-000000001004')
+ROOM_UUID = UUID('00000000-0000-4000-8000-000000001005')
+SENDER_UUID = UUID('00000000-0000-4000-8000-000000001006')
+OTHER_UUID = UUID('00000000-0000-4000-8000-000000001007')
+RECIPIENT_UUID = UUID('00000000-0000-4000-8000-000000001008')
 
 
 class TestUserIdentityNotifier(unittest.TestCase):
@@ -17,9 +28,9 @@ class TestUserIdentityNotifier(unittest.TestCase):
 
     def _make_identity(self) -> Mock:
         identity = Mock()
-        identity.uuid = 'identity-uuid'
-        identity.user_uuid = 'user-uuid'
-        identity.tenant_uuid = 'tenant-uuid'
+        identity.uuid = IDENTITY_UUID
+        identity.user_uuid = USER_UUID
+        identity.tenant_uuid = TENANT_UUID
         identity.backend = 'sms_backend'
         identity.type_ = 'sms'
         identity.identity = '+15551234567'
@@ -34,7 +45,7 @@ class TestUserIdentityNotifier(unittest.TestCase):
         self.bus.publish.assert_called_once()
         event = self.bus.publish.call_args[0][0]
         assert event.name == 'chatd_user_identity_created'
-        assert event.content['uuid'] == 'identity-uuid'
+        assert event.content['uuid'] == str(IDENTITY_UUID)
         assert event.content['backend'] == 'sms_backend'
         assert event.content['type'] == 'sms'
         assert event.content['identity'] == '+15551234567'
@@ -56,7 +67,7 @@ class TestUserIdentityNotifier(unittest.TestCase):
         self.bus.publish.assert_called_once()
         event = self.bus.publish.call_args[0][0]
         assert event.name == 'chatd_user_identity_deleted'
-        assert event.content['uuid'] == 'identity-uuid'
+        assert event.content['uuid'] == str(IDENTITY_UUID)
 
     def test_event_targets_correct_user(self) -> None:
         identity = self._make_identity()
@@ -64,8 +75,8 @@ class TestUserIdentityNotifier(unittest.TestCase):
         self.notifier.created(identity)
 
         event = self.bus.publish.call_args[0][0]
-        assert event.user_uuid == 'user-uuid'
-        assert event.tenant_uuid == 'tenant-uuid'
+        assert event.user_uuid == str(USER_UUID)
+        assert event.tenant_uuid == str(TENANT_UUID)
 
     def test_event_excludes_extra_admin_metadata(self) -> None:
         identity = self._make_identity()
@@ -103,21 +114,21 @@ class TestAsyncNotifierMessageCreated(unittest.IsolatedAsyncioTestCase):
 
     def _make_message(self) -> Mock:
         message = Mock()
-        message.uuid = 'msg-uuid'
+        message.uuid = MSG_UUID
         message.content = 'hello'
         message.alias = None
-        message.user_uuid = 'user-uuid'
-        message.tenant_uuid = 'tenant-uuid'
-        message.wazo_uuid = 'wazo-uuid'
+        message.user_uuid = USER_UUID
+        message.tenant_uuid = TENANT_UUID
+        message.wazo_uuid = WAZO_UUID
         message.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        message.room = Mock(uuid='room-uuid')
+        message.room = Mock(uuid=ROOM_UUID)
         message.meta = Mock(type_='sms', backend='sms_backend', deliveries=[])
         return message
 
     async def test_publishes_event_per_user(self) -> None:
         room = Mock()
-        room.uuid = 'room-uuid'
-        room.tenant_uuid = 'tenant-uuid'
+        room.uuid = ROOM_UUID
+        room.tenant_uuid = TENANT_UUID
         room.users = [Mock(uuid='user-1'), Mock(uuid='user-2')]
 
         await self.notifier.message_created(room, self._make_message())
@@ -126,8 +137,8 @@ class TestAsyncNotifierMessageCreated(unittest.IsolatedAsyncioTestCase):
 
     async def test_publishes_correct_event_type(self) -> None:
         room = Mock()
-        room.uuid = 'room-uuid'
-        room.tenant_uuid = 'tenant-uuid'
+        room.uuid = ROOM_UUID
+        room.tenant_uuid = TENANT_UUID
         room.users = [Mock(uuid='user-1')]
 
         await self.notifier.message_created(room, self._make_message())
@@ -137,8 +148,8 @@ class TestAsyncNotifierMessageCreated(unittest.IsolatedAsyncioTestCase):
 
     async def test_event_includes_delivery(self) -> None:
         room = Mock()
-        room.uuid = 'room-uuid'
-        room.tenant_uuid = 'tenant-uuid'
+        room.uuid = ROOM_UUID
+        room.tenant_uuid = TENANT_UUID
         room.users = [Mock(uuid='user-1')]
 
         await self.notifier.message_created(room, self._make_message())
@@ -161,20 +172,20 @@ class TestAsyncNotifierDeliveryStatusUpdated(unittest.IsolatedAsyncioTestCase):
         sender_uuid: str = 'user-1',
         room_users: list[Mock] | None = None,
     ) -> tuple[Mock, Mock]:
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
         room.users = room_users if room_users is not None else [Mock(uuid='user-1')]
         message = Mock(
-            uuid='msg-uuid',
+            uuid=MSG_UUID,
             content='hello',
             alias=None,
             user_uuid=sender_uuid,
-            tenant_uuid='tenant-uuid',
-            wazo_uuid='wazo-uuid',
+            tenant_uuid=TENANT_UUID,
+            wazo_uuid=WAZO_UUID,
             created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
             room=room,
         )
         meta = Mock(
-            message_uuid='msg-uuid',
+            message_uuid=MSG_UUID,
             type_='sms',
             backend='sms_backend',
             message=message,
@@ -210,10 +221,10 @@ class TestAsyncNotifierDeliveryStatusUpdated(unittest.IsolatedAsyncioTestCase):
         assert event.content['recipient_identity'] == '+15559876'
 
     async def test_delivery_status_event_targets_sender_only(self) -> None:
-        sender = Mock(uuid='sender-uuid')
-        other = Mock(uuid='other-uuid')
+        sender = Mock(uuid=SENDER_UUID)
+        other = Mock(uuid=OTHER_UUID)
         delivery, record = self._make_delivery_and_record(
-            sender_uuid='sender-uuid', room_users=[sender, other]
+            sender_uuid=SENDER_UUID, room_users=[sender, other]
         )
 
         await self.notifier.delivery_status_updated(delivery, record)
@@ -223,16 +234,16 @@ class TestAsyncNotifierDeliveryStatusUpdated(unittest.IsolatedAsyncioTestCase):
             for e in (call.args[0] for call in self.bus.publish.call_args_list)
             if e.name == 'chatd_message_delivery_status'
         )
-        assert event.user_uuid == 'sender-uuid'
+        assert event.user_uuid == str(SENDER_UUID)
 
     async def test_delivered_status_publishes_message_created_to_other_users(
         self,
     ) -> None:
-        sender = Mock(uuid='sender-uuid', identity=None)
-        recipient = Mock(uuid='recipient-uuid', identity=None)
+        sender = Mock(uuid=SENDER_UUID, identity=None)
+        recipient = Mock(uuid=RECIPIENT_UUID, identity=None)
         delivery, record = self._make_delivery_and_record(
             status='delivered',
-            sender_uuid='sender-uuid',
+            sender_uuid=SENDER_UUID,
             room_users=[sender, recipient],
         )
 
@@ -245,7 +256,7 @@ class TestAsyncNotifierDeliveryStatusUpdated(unittest.IsolatedAsyncioTestCase):
         ]
         assert len(status_events) == 1
         assert len(message_events) == 1
-        assert message_events[0].user_uuid == 'recipient-uuid'
+        assert message_events[0].user_uuid == str(RECIPIENT_UUID)
 
     async def test_non_delivered_status_does_not_publish_message_created(self) -> None:
         delivery, record = self._make_delivery_and_record()

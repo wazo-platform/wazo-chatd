@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from xivo.rest_api_helpers import APIException
 
 
@@ -55,12 +57,12 @@ class MessageIdentityRequiredException(APIException):
 
 
 class InvalidIdentityException(APIException):
-    def __init__(self, identity_uuid: str) -> None:
+    def __init__(self, identity_uuid: UUID) -> None:
         super().__init__(
             400,
-            f'No identity found with UUID {identity_uuid!r}',
+            f'No identity found with UUID {str(identity_uuid)!r}',
             'invalid-identity',
-            {'identity_uuid': identity_uuid},
+            {'identity_uuid': str(identity_uuid)},
             'messages',
         )
 
@@ -121,12 +123,12 @@ class ConnectorIdentitiesUnavailableException(APIException):
 
 
 class BackendNotConfiguredException(APIException):
-    def __init__(self, backend: str, tenant_uuid: str) -> None:
+    def __init__(self, backend: str, tenant_uuid: UUID) -> None:
         super().__init__(
             400,
-            f'Backend {backend!r} is not configured for tenant {tenant_uuid!r}',
+            f'Backend {backend!r} is not configured for tenant {str(tenant_uuid)!r}',
             'backend-not-configured',
-            {'backend': backend, 'tenant_uuid': tenant_uuid},
+            {'backend': backend, 'tenant_uuid': str(tenant_uuid)},
             'identities',
         )
 
