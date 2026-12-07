@@ -273,7 +273,7 @@ class AsyncRoomDAO:
         n = len(participant_uuids)
 
         participant_rooms = select(RoomUser.room_uuid).where(
-            RoomUser.uuid.in_(participant_uuids)
+            RoomUser.uuid == participant_uuids[0]
         )
         exact_match = (
             select(RoomUser.room_uuid)
