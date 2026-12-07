@@ -1,6 +1,7 @@
 # Copyright 2019-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from collections.abc import Collection
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, distinct, or_, select, text
@@ -48,34 +49,43 @@ class RoomDAO:
             raise UnknownRoomException(room_uuid)
         return room
 
-    def list_(self, tenant_uuids, member_uuid, user_uuids=(), exact_user_uuids=False):
+    def list_(
+        self,
+        tenant_uuids: list[str] | None,
+        member_uuid: str,
+        user_uuids: Collection[str] = (),
+        exact_user_uuids: bool = False,
+    ) -> list[Room]:
         query = self._list_query(
             tenant_uuids, member_uuid, user_uuids, exact_user_uuids
         )
         return query.options(selectinload(Room.users)).all()
 
-    def _list_query(self, tenant_uuids, member_uuid, user_uuids, exact_user_uuids):
-        member_rooms = select(RoomUser.room_uuid).where(RoomUser.uuid == member_uuid)
-        query = self.session.query(Room).filter(Room.uuid.in_(member_rooms))
+    def _list_query(
+        self,
+        tenant_uuids: list[str] | None,
+        member_uuid: str,
+        user_uuids: Collection[str],
+        exact_user_uuids: bool,
+    ) -> Query:
+        rooms = select(RoomUser.room_uuid).where(RoomUser.uuid == member_uuid)
         if user_uuids or exact_user_uuids:
             all_user_uuids = [member_uuid, *user_uuids]
-            matcher = array_agg(distinct(RoomUser.uuid)).contains(all_user_uuids)
+            members = array_agg(distinct(RoomUser.uuid))
+            matcher = members.contains(all_user_uuids)
             if exact_user_uuids:
                 matcher = and_(
                     matcher,
-                    array_agg(distinct(RoomUser.uuid)).contained_by(  # type: ignore[attr-defined]
-                        all_user_uuids
-                    ),
+                    members.contained_by(all_user_uuids),  # type: ignore[attr-defined]
                 )
-
-            sub_query = (
-                self.session.query(RoomUser.room_uuid)
-                .filter(RoomUser.room_uuid.in_(member_rooms))
+            rooms = (
+                select(RoomUser.room_uuid)
+                .where(RoomUser.room_uuid.in_(rooms))
                 .group_by(RoomUser.room_uuid)
                 .having(matcher)
-            ).subquery()
-            query = query.filter(Room.uuid.in_(sub_query.select()))
+            )
 
+        query = self.session.query(Room).filter(Room.uuid.in_(rooms))
         if tenant_uuids is None:
             return query
 

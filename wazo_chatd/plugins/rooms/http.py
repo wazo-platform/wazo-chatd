@@ -77,8 +77,11 @@ class UserRoomListResource(AuthResource):
     @required_acl('chatd.users.me.rooms.read')
     def get(self):
         filter_parameters = RoomListRequestSchema().load(request.args)
+        user_uuids = [str(uuid) for uuid in filter_parameters['user_uuids']]
         rooms = self._service.list_(
-            [token.tenant_uuid], member_uuid=token.user_uuid, **filter_parameters
+            [token.tenant_uuid],
+            member_uuid=str(token.user_uuid),
+            user_uuids=user_uuids,
         )
         filtered = total = len(rooms)
         return {
