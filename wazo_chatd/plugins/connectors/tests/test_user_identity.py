@@ -255,7 +255,7 @@ class TestConnectorServiceResolveRoomParticipants(unittest.TestCase):
 
         service.resolve_room_participants(body, TENANT_UUID)
 
-        assert body['users'] == [{'uuid': str(RESOLVED_UUID)}]
+        assert body['users'] == [{'uuid': RESOLVED_UUID}]
 
     def test_identity_not_resolved_gets_uuid5(self) -> None:
         service = self._build_service()
@@ -264,7 +264,7 @@ class TestConnectorServiceResolveRoomParticipants(unittest.TestCase):
 
         service.resolve_room_participants(body, TENANT_UUID)
 
-        expected_uuid = str(make_uuid5(TENANT_UUID, '+15559876'))
+        expected_uuid = make_uuid5(TENANT_UUID, '+15559876')
         assert body['users'] == [{'uuid': expected_uuid, 'identity': '+15559876'}]
 
     def test_mixed_participants(self) -> None:
@@ -284,7 +284,7 @@ class TestConnectorServiceResolveRoomParticipants(unittest.TestCase):
         service.resolve_room_participants(body, TENANT_UUID)
 
         assert body['users'][0] == {'uuid': str(EXISTING_UUID)}
-        assert body['users'][1] == {'uuid': str(RESOLVED_UUID)}
+        assert body['users'][1] == {'uuid': RESOLVED_UUID}
         assert 'identity' not in body['users'][1]
         assert body['users'][2]['uuid'] is not None
         assert body['users'][2]['identity'] == '+15559876'

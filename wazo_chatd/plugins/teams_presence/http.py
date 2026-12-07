@@ -1,5 +1,9 @@
-# Copyright 2022-2025 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2022-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
+
+from __future__ import annotations
+
+from uuid import UUID
 
 from flask import Response, request
 
@@ -13,10 +17,10 @@ logger = make_logger(__name__)
 
 
 class TeamsPresenceResource(ErrorCatchingResource):
-    def __init__(self, teams_service: TeamsService):
+    def __init__(self, teams_service: TeamsService) -> None:
         self.service = teams_service
 
-    def post(self, user_uuid):
+    def post(self, user_uuid: UUID) -> Response | tuple[str, int]:
         validation_token = request.args.get('validationToken')
 
         if not self.service.is_connected(user_uuid):
@@ -31,8 +35,11 @@ class TeamsPresenceResource(ErrorCatchingResource):
 
         for subscription in pushed_data['value']:
             user_id = subscription['resource_data']['id']
-            user_uuid = self.service.user_uuid_from_teams(user_id)
+            pushed_user_uuid = self.service.user_uuid_from_teams(user_id)
+            if pushed_user_uuid is None:
+                # No synchronizer follows this Teams user: nothing to fetch
+                continue
             if state := self.service.fetch_teams_presence(user_id):
-                self.service.update_presence(state, user_uuid)
+                self.service.update_presence(state, pushed_user_uuid)
 
         return '', 200

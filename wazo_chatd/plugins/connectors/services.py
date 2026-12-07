@@ -101,9 +101,9 @@ class ConnectorService:
         for user in to_resolve:
             identity = user['identity']
             if not (wazo_user := resolved.get(identity)):
-                user['uuid'] = str(make_uuid5(tenant_uuid, identity))
+                user['uuid'] = make_uuid5(tenant_uuid, identity)
                 continue
-            user['uuid'] = str(wazo_user.uuid)
+            user['uuid'] = wazo_user.uuid
             user.pop('identity', None)
 
     def list_identities(

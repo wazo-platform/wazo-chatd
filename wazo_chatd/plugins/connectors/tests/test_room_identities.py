@@ -24,6 +24,10 @@ SENDER_UUID = UUID('00000000-0000-4000-8000-000000001003')
 EXT_UUID = UUID('00000000-0000-4000-8000-000000001004')
 RECIPIENT_UUID = UUID('00000000-0000-4000-8000-000000001005')
 OTHER_UUID = UUID('00000000-0000-4000-8000-000000001006')
+USER_A_UUID = UUID('00000000-0000-4000-8000-000000001007')
+USER_B_UUID = UUID('00000000-0000-4000-8000-000000001008')
+OTHER_A_UUID = UUID('00000000-0000-4000-8000-000000001009')
+OTHER_B_UUID = UUID('00000000-0000-4000-8000-00000000100a')
 
 
 class _SmsConnector:
@@ -151,13 +155,13 @@ class TestListRoomIdentities(unittest.TestCase):
 
     def test_multiple_participants_returns_empty(self) -> None:
         sender = _make_room_user(uuid=SENDER_UUID)
-        user_a = _make_room_user(uuid='user-a')
-        user_b = _make_room_user(uuid='user-b')
+        user_a = _make_room_user(uuid=USER_A_UUID)
+        user_b = _make_room_user(uuid=USER_B_UUID)
         room = _make_room(users=[sender, user_a, user_b])
 
         service = _build_service(
             room=room,
-            types_by_user={'user-a': ['sms'], 'user-b': ['sms']},
+            types_by_user={USER_A_UUID: ['sms'], USER_B_UUID: ['sms']},
             sender_identities=[Mock()],
         )
 
@@ -181,8 +185,8 @@ class TestListRoomIdentities(unittest.TestCase):
         assert result == []
 
     def test_user_not_in_room_raises(self) -> None:
-        other_a = _make_room_user(uuid='other-a')
-        other_b = _make_room_user(uuid='other-b')
+        other_a = _make_room_user(uuid=OTHER_A_UUID)
+        other_b = _make_room_user(uuid=OTHER_B_UUID)
         room = _make_room(users=[other_a, other_b])
 
         service = _build_service(room=room)
@@ -296,8 +300,8 @@ class TestValidateIdentityReachability(unittest.TestCase):
 
 class TestValidateRoomReachability(unittest.TestCase):
     def test_internal_only_room_skips_validation(self) -> None:
-        user_a = _make_room_user(uuid='user-a')
-        user_b = _make_room_user(uuid='user-b')
+        user_a = _make_room_user(uuid=USER_A_UUID)
+        user_b = _make_room_user(uuid=USER_B_UUID)
         room = _make_room(users=[user_a, user_b])
 
         service = _build_service(room=room)
@@ -305,21 +309,21 @@ class TestValidateRoomReachability(unittest.TestCase):
         service.validate_room_reachability(room)
 
     def test_external_participant_reachable_passes(self) -> None:
-        user_a = _make_room_user(uuid='user-a')
+        user_a = _make_room_user(uuid=USER_A_UUID)
         external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[user_a, external])
 
         service = _build_service(
             room=room,
             identity_bound={'+15559876': False},
-            types_by_user={'user-a': ['sms']},
+            types_by_user={USER_A_UUID: ['sms']},
         )
         service._dao.user_identity.list_bound_identities.return_value = set()
 
         service.validate_room_reachability(room)
 
     def test_external_participant_unreachable_raises(self) -> None:
-        user_a = _make_room_user(uuid='user-a')
+        user_a = _make_room_user(uuid=USER_A_UUID)
         external = _make_room_user(uuid=EXT_UUID, identity='not-reachable')
         room = _make_room(users=[user_a, external])
 
@@ -330,14 +334,14 @@ class TestValidateRoomReachability(unittest.TestCase):
             service.validate_room_reachability(room)
 
     def test_group_room_with_external_is_rejected(self) -> None:
-        user_a = _make_room_user(uuid='user-a')
-        user_b = _make_room_user(uuid='user-b')
+        user_a = _make_room_user(uuid=USER_A_UUID)
+        user_b = _make_room_user(uuid=USER_B_UUID)
         external = _make_room_user(uuid=EXT_UUID, identity='+15559876')
         room = _make_room(users=[user_a, user_b, external])
 
         service = _build_service(
             room=room,
-            types_by_user={'user-a': ['sms'], 'user-b': ['sms']},
+            types_by_user={USER_A_UUID: ['sms'], USER_B_UUID: ['sms']},
         )
         service._dao.user_identity.list_bound_identities.return_value = set()
 
