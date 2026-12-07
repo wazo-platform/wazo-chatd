@@ -75,10 +75,8 @@ class ConnectorService:
         except RequestException:
             raise AuthServiceUnavailableException()
 
-        parsed = parse_uuids(
-            f'the tenant of user {user_uuid} from wazo-auth',
-            user_data.get('tenant_uuid'),
-        )
+        tenant = user_data.get('tenant_uuid') if isinstance(user_data, dict) else None
+        parsed = parse_uuids(f'the tenant of user {user_uuid} from wazo-auth', tenant)
         if parsed is None:
             raise UnknownUserException(user_uuid)
         (tenant_uuid,) = parsed

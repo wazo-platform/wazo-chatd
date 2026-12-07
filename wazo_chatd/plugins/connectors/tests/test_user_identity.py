@@ -215,12 +215,14 @@ class TestConnectorServiceGetUserTenantUuid(unittest.TestCase):
         service._auth_client.users.get.assert_called_once_with(str(USER_UUID))
 
     def test_a_malformed_auth_tenant_is_logged_and_raises_unknown_user(self) -> None:
-        for user_data in (
-            {'tenant_uuid': 'not-a-uuid'},
-            {'tenant_uuid': ''},
-            {'tenant_uuid': None},
-            {'tenant_uuid': 42},
-            {},
+        for user_data, tenant in (
+            ({'tenant_uuid': 'not-a-uuid'}, 'not-a-uuid'),
+            ({'tenant_uuid': ''}, ''),
+            ({'tenant_uuid': None}, None),
+            ({'tenant_uuid': 42}, 42),
+            ({}, None),
+            ([], None),
+            (None, None),
         ):
             with self.subTest(user_data=user_data):
                 service = self._build_service()
@@ -235,7 +237,7 @@ class TestConnectorServiceGetUserTenantUuid(unittest.TestCase):
                 assert logs.output[-1] == (
                     'WARNING:wazo_chatd.plugin_helpers.uuids:'
                     f'Dropping the tenant of user {USER_UUID} from wazo-auth: '
-                    f'{user_data.get("tenant_uuid")!r} is not a uuid'
+                    f'{tenant!r} is not a uuid'
                 )
                 service._dao.user_identity.ensure_tenant_and_user_exist.assert_not_called()
 

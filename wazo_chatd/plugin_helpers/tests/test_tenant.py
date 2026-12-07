@@ -58,8 +58,14 @@ class TestGetTokenUuids(unittest.TestCase):
                     'wazo_chatd.plugin_helpers.tenant.token',
                     _token(malformed, TENANT_UUID),
                 ),
+                self.assertLogs('wazo_chatd', level='DEBUG') as logs,
             ):
                 assert_that(calling(get_token_uuids), raises(Unauthorized))
+
+                assert logs.output == [
+                    'WARNING:wazo_chatd.plugin_helpers.uuids:'
+                    f'Dropping a token: {malformed!r} is not a uuid'
+                ]
 
     def test_raises_unauthorized_on_a_malformed_tenant_uuid(self) -> None:
         for malformed in MALFORMED_UUIDS:
@@ -69,8 +75,14 @@ class TestGetTokenUuids(unittest.TestCase):
                     'wazo_chatd.plugin_helpers.tenant.token',
                     _token(USER_UUID, malformed),
                 ),
+                self.assertLogs('wazo_chatd', level='DEBUG') as logs,
             ):
                 assert_that(calling(get_token_uuids), raises(Unauthorized))
+
+                assert logs.output == [
+                    'WARNING:wazo_chatd.plugin_helpers.uuids:'
+                    f'Dropping a token: {malformed!r} is not a uuid'
+                ]
 
 
 class TestGetTenantUuids(unittest.TestCase):
