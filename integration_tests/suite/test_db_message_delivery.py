@@ -20,7 +20,7 @@ from wazo_chatd.exceptions import DuplicateExternalIdException
 
 from .helpers import fixtures
 from .helpers.async_ import run_async
-from .helpers.base import DBIntegrationTest, use_asset
+from .helpers.base import WAZO_UUID, DBIntegrationTest, use_asset
 
 
 def _build_message(
@@ -537,6 +537,7 @@ class TestVisibilityFilter(DBIntegrationTest):
 FIND_USER_1 = '00000000-0000-4000-8000-000000000301'
 FIND_USER_2 = '00000000-0000-4000-8000-000000000302'
 FIND_USER_3 = '00000000-0000-4000-8000-000000000303'
+FIND_OTHER_WAZO_UUID = '00000000-0000-4000-8000-000000000304'
 
 
 def _participants(*user_uuids: str) -> list[RoomUser]:
@@ -570,3 +571,20 @@ class TestAsyncFindRoom(DBIntegrationTest):
             _participants(FIND_USER_1, FIND_USER_3),
         ):
             assert await dao.find_room(str(room.tenant_uuid), participants) is None
+
+    @fixtures.db.room(
+        users=[
+            {'uuid': FIND_USER_1, 'wazo_uuid': WAZO_UUID},
+            {'uuid': FIND_USER_1, 'wazo_uuid': FIND_OTHER_WAZO_UUID},
+            {'uuid': FIND_USER_2},
+        ]
+    )
+    @run_async
+    async def test_returns_the_room_of_a_participant_held_twice(self, room):
+        dao = AsyncRoomDAO()
+        participants = _participants(FIND_USER_1, FIND_USER_2)
+
+        found = await dao.find_room(str(room.tenant_uuid), participants)
+
+        assert found is not None
+        assert found.uuid == room.uuid
