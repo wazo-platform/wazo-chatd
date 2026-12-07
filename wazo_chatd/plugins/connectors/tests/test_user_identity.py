@@ -204,6 +204,16 @@ class TestConnectorServiceGetUserTenantUuid(unittest.TestCase):
         response = Mock(status_code=status)
         return HTTPError(response=response)
 
+    def test_auth_string_tenant_is_returned_as_uuid(self) -> None:
+        service = self._build_service()
+        service._auth_client.users.get.return_value = {'tenant_uuid': str(TENANT_A)}
+
+        tenant_uuid = service.get_user_tenant_uuid([TENANT_A], USER_UUID)
+
+        assert tenant_uuid == TENANT_A
+        assert type(tenant_uuid) is UUID
+        service._auth_client.users.get.assert_called_once_with(str(USER_UUID))
+
     def test_404_from_auth_raises_unknown_user(self) -> None:
         service = self._build_service()
         service._auth_client.users.get.side_effect = self._http_error(404)

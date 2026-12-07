@@ -21,6 +21,7 @@ from wazo_chatd.database.models import (
     Tenant,
     User,
 )
+from wazo_chatd.plugin_helpers.uuids import parse_uuids
 
 logger = logging.getLogger(__name__)
 
@@ -402,14 +403,17 @@ class Initiator:
         self._update_sessions(sessions)
 
     def _add_and_remove_sessions(self, sessions: list[dict[str, Any]]) -> None:
-        session_keys = {
-            (
-                UUID(session['uuid']),
-                UUID(session['user_uuid']),
-                UUID(session['tenant_uuid']),
+        session_keys = set()
+        for session in sessions:
+            uuids = parse_uuids(
+                'a session from wazo-auth',
+                session['uuid'],
+                session['user_uuid'],
+                session['tenant_uuid'],
             )
-            for session in sessions
-        }
+            if uuids is not None:
+                uuid, user_uuid, tenant_uuid = uuids
+                session_keys.add((uuid, user_uuid, tenant_uuid))
         sessions_cached = {
             (session.uuid, session.user_uuid, session.tenant_uuid)
             for session in self._dao.session.list_()
@@ -437,7 +441,11 @@ class Initiator:
             self._dao.session.delete_by_uuids(expired_uuids)
 
     def _update_sessions(self, sessions: list[dict[str, Any]]) -> None:
-        sessions_by_uuid = {UUID(session['uuid']): session for session in sessions}
+        sessions_by_uuid = {
+            uuids[0]: session
+            for session in sessions
+            if (uuids := parse_uuids('a session from wazo-auth', session['uuid']))
+        }
         with session_scope():
             updates = []
             for cached_session in self._dao.session.list_():
@@ -454,8 +462,15 @@ class Initiator:
 
     def _add_and_remove_refresh_tokens(self, tokens: list[dict[str, Any]]) -> None:
         token_keys = {
-            (token['client_id'], UUID(token['user_uuid']), UUID(token['tenant_uuid']))
+            (token['client_id'], *uuids)
             for token in tokens
+            if (
+                uuids := parse_uuids(
+                    'a refresh token from wazo-auth',
+                    token['user_uuid'],
+                    token['tenant_uuid'],
+                )
+            )
         }
         tokens_cached = {
             (token.client_id, token.user_uuid, token.tenant_uuid)
@@ -495,7 +510,13 @@ class Initiator:
 
     def _update_refresh_tokens(self, tokens: list[dict[str, Any]]) -> None:
         tokens_by_key = {
-            (UUID(token['user_uuid']), token['client_id']): token for token in tokens
+            (uuids[0], token['client_id']): token
+            for token in tokens
+            if (
+                uuids := parse_uuids(
+                    'a refresh token from wazo-auth', token['user_uuid']
+                )
+            )
         }
         with session_scope():
             updates = []

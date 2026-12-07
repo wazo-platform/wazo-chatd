@@ -596,6 +596,21 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         sender_participant = [p for p in participants if p.uuid == SENDER_WAZO_UUID][0]
         assert sender_participant.identity is None
 
+    async def test_route_inbound_participants_hold_the_config_wazo_uuid_as_uuid(
+        self,
+    ) -> None:
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
+
+        self._stub_inbound({'+15551234': recipient}, room)
+
+        await self.executor.route_inbound(_make_inbound())
+
+        participants = self.executor._dao.room.find_room.call_args.args[1]
+        assert [p.wazo_uuid for p in participants] == [WAZO_UUID, WAZO_UUID]
+        assert all(type(p.wazo_uuid) is UUID for p in participants)
+
     async def test_route_inbound_cross_tenant_sender_stays_external(self) -> None:
         recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
         sender = Mock(uuid=SENDER_WAZO_UUID, tenant_uuid=OTHER_TENANT_UUID)

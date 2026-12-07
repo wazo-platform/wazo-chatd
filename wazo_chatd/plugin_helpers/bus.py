@@ -3,11 +3,10 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 from uuid import UUID
 
-logger = logging.getLogger(__name__)
+from .uuids import parse_uuids
 
 
 def parse_event_uuids(event_name: str, *values: Any) -> tuple[UUID, ...] | None:
@@ -16,19 +15,4 @@ def parse_event_uuids(event_name: str, *values: Any) -> tuple[UUID, ...] | None:
     A null or malformed one is logged and the caller gets None, so the
     handler drops the event instead of passing it on.
     """
-    parsed = []
-    for value in values:
-        if (uuid := _parse(value)) is None:
-            logger.warning('Dropping event "%s": %r is not a uuid', event_name, value)
-            return None
-        parsed.append(uuid)
-    return tuple(parsed)
-
-
-def _parse(value: Any) -> UUID | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return UUID(value)
-    except ValueError:
-        return None
+    return parse_uuids(f'event "{event_name}"', *values)

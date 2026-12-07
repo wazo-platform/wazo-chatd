@@ -13,6 +13,12 @@ TENANT_UUID = UUID('00000000-0000-4000-8000-000000001000')
 
 
 class TestBusEventHandler(unittest.TestCase):
+    subscribed_events = (
+        'auth_external_auth_added',
+        'auth_external_auth_updated',
+        'auth_external_auth_deleted',
+    )
+
     def test_on_external_auth_changed_invalidates_cache(self) -> None:
         router = Mock()
         handler = BusEventHandler(Mock(), router)
@@ -43,6 +49,8 @@ class TestBusEventHandler(unittest.TestCase):
 
             assert len(logs.records) == 1
             assert logs.records[0].levelname == 'WARNING'
+            for event in self.subscribed_events:
+                assert event in logs.output[0]
         assert router.mock_calls == []
 
     def test_subscribe_registers_added_updated_and_deleted(self) -> None:

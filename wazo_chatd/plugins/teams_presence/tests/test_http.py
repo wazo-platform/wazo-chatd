@@ -97,10 +97,16 @@ class TestTeamsPresenceWebhook(unittest.TestCase):
     def test_unknown_user_answers_404(self) -> None:
         self.service.is_connected.return_value = False
 
-        assert self._post(str(USER_UUID)).status_code == 404
+        response = self._post(str(USER_UUID))
+
+        assert response.status_code == 404
+        assert response.get_data(as_text=True) == '""\n'  # the resource's own body
 
     def test_malformed_route_value_answers_404_and_calls_nothing(self) -> None:
         for malformed in ('not-a-uuid', '00000000-0000-4000-8000', '1234'):
-            assert self._post(malformed).status_code == 404
+            response = self._post(malformed)
+            assert response.status_code == 404
+            # Flask's route converter answers, with its own body (divergence 2)
+            assert 'Not Found' in response.get_data(as_text=True)
 
         assert self.service.mock_calls == []

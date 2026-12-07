@@ -405,3 +405,80 @@ class TestReconcileStringsFromClientsWithUuidCache:
         assert updates == [
             {'client_id': 'kept', 'user_uuid': USER_KEPT, 'mobile': True}
         ]
+
+
+@pytest.mark.usefixtures('no_db_session')
+class TestDropAuthEntriesWithoutAValidUuid:
+    invalid_values = (None, 'not-a-uuid')
+
+    def test_sessions(self, initiator: Initiator, caplog):
+        initiator._dao.session.list_.return_value = []
+        initiator._dao.user.list_uuids.return_value = {USER_KEPT}
+        valid = {
+            'uuid': str(SESSION_NEW),
+            'user_uuid': str(USER_KEPT),
+            'tenant_uuid': str(TENANT_KEPT),
+        }
+        invalid = [{**valid, 'user_uuid': value} for value in self.invalid_values]
+
+        with caplog.at_level('WARNING', logger='wazo_chatd'):
+            initiator._add_and_remove_sessions([*invalid, valid])
+
+        sessions = _only_arg(initiator._dao.session.create_all)
+        assert [(s.uuid, s.user_uuid) for s in sessions] == [(SESSION_NEW, USER_KEPT)]
+        assert len(caplog.records) == len(self.invalid_values)
+
+    def test_session_updates(self, initiator: Initiator, caplog):
+        initiator._dao.session.list_.return_value = [
+            mock.Mock(uuid=SESSION_KEPT, mobile=False),
+        ]
+        sessions = [{'uuid': value, 'mobile': True} for value in self.invalid_values]
+
+        with caplog.at_level('WARNING', logger='wazo_chatd'):
+            initiator._update_sessions(
+                [*sessions, {'uuid': str(SESSION_KEPT), 'mobile': True}]
+            )
+
+        updates = _only_arg(initiator._dao.session.update_all)
+        assert updates == [{'uuid': SESSION_KEPT, 'mobile': True}]
+        assert len(caplog.records) == len(self.invalid_values)
+
+    def test_refresh_tokens(self, initiator: Initiator, caplog):
+        initiator._dao.refresh_token.list_.return_value = []
+        initiator._dao.user.list_uuids.return_value = {USER_KEPT}
+        valid = {
+            'client_id': 'new',
+            'user_uuid': str(USER_KEPT),
+            'tenant_uuid': str(TENANT_KEPT),
+        }
+        invalid = [{**valid, 'user_uuid': value} for value in self.invalid_values]
+
+        with caplog.at_level('WARNING', logger='wazo_chatd'):
+            initiator._add_and_remove_refresh_tokens([*invalid, valid])
+
+        tokens = _only_arg(initiator._dao.refresh_token.create_all)
+        assert [(t.client_id, t.user_uuid) for t in tokens] == [('new', USER_KEPT)]
+        assert len(caplog.records) == len(self.invalid_values)
+
+    def test_refresh_token_updates(self, initiator: Initiator, caplog):
+        initiator._dao.refresh_token.list_.return_value = [
+            mock.Mock(client_id='kept', user_uuid=USER_KEPT, mobile=False),
+        ]
+        tokens = [
+            {'client_id': 'kept', 'user_uuid': value, 'mobile': True}
+            for value in self.invalid_values
+        ]
+
+        with caplog.at_level('WARNING', logger='wazo_chatd'):
+            initiator._update_refresh_tokens(
+                [
+                    *tokens,
+                    {'client_id': 'kept', 'user_uuid': str(USER_KEPT), 'mobile': True},
+                ]
+            )
+
+        updates = _only_arg(initiator._dao.refresh_token.update_all)
+        assert updates == [
+            {'client_id': 'kept', 'user_uuid': USER_KEPT, 'mobile': True}
+        ]
+        assert len(caplog.records) == len(self.invalid_values)

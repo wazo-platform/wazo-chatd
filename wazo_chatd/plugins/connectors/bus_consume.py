@@ -30,7 +30,11 @@ class BusEventHandler:
             self.bus.subscribe(event, handler)
 
     def on_external_auth_changed(self, payload: dict) -> None:
-        uuids = parse_event_uuids('auth_external_auth_*', payload['uuid'])
+        uuids = parse_event_uuids(
+            'auth_external_auth_added, auth_external_auth_updated or '
+            'auth_external_auth_deleted',
+            payload['uuid'],
+        )
         if uuids is None:
             return
         (tenant_uuid,) = uuids
