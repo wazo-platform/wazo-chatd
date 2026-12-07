@@ -214,6 +214,31 @@ class TestConnectorServiceGetUserTenantUuid(unittest.TestCase):
         assert type(tenant_uuid) is UUID
         service._auth_client.users.get.assert_called_once_with(str(USER_UUID))
 
+    def test_a_malformed_auth_tenant_is_logged_and_raises_unknown_user(self) -> None:
+        for user_data in (
+            {'tenant_uuid': 'not-a-uuid'},
+            {'tenant_uuid': ''},
+            {'tenant_uuid': None},
+            {'tenant_uuid': 42},
+            {},
+        ):
+            with self.subTest(user_data=user_data):
+                service = self._build_service()
+                service._auth_client.users.get.return_value = user_data
+
+                with (
+                    self.assertLogs('wazo_chatd', level='DEBUG') as logs,
+                    pytest.raises(UnknownUserException),
+                ):
+                    service.get_user_tenant_uuid([TENANT_A], USER_UUID)
+
+                assert logs.output[-1] == (
+                    'WARNING:wazo_chatd.plugin_helpers.uuids:'
+                    f'Dropping the tenant of user {USER_UUID} from wazo-auth: '
+                    f'{user_data.get("tenant_uuid")!r} is not a uuid'
+                )
+                service._dao.user_identity.ensure_tenant_and_user_exist.assert_not_called()
+
     def test_404_from_auth_raises_unknown_user(self) -> None:
         service = self._build_service()
         service._auth_client.users.get.side_effect = self._http_error(404)

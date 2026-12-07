@@ -15,9 +15,18 @@ from wazo_chatd.plugin_helpers.tenant import get_tenant_uuids, get_token_uuids
 USER_UUID = '00000000-0000-4000-8000-000000000301'
 TENANT_UUID = '00000000-0000-4000-8000-000000000201'
 SUBTENANT_UUID = '00000000-0000-4000-8000-000000000202'
+MALFORMED_UUIDS = (
+    'not-a-uuid',
+    '',
+    'None',
+    '00000000-0000-4000-8000-00000000030',
+    '00000000-0000-4000-8000-000000000301-extra',
+    42,
+    ['00000000-0000-4000-8000-000000000301'],
+)
 
 
-def _token(user_uuid: str | None, tenant_uuid: str | None) -> Mock:
+def _token(user_uuid: object, tenant_uuid: object) -> Mock:
     return Mock(uuid='token-id', user_uuid=user_uuid, tenant_uuid=tenant_uuid)
 
 
@@ -40,6 +49,28 @@ class TestGetTokenUuids(unittest.TestCase):
     def test_raises_unauthorized_without_a_tenant_uuid(self) -> None:
         with patch('wazo_chatd.plugin_helpers.tenant.token', _token(USER_UUID, None)):
             assert_that(calling(get_token_uuids), raises(Unauthorized))
+
+    def test_raises_unauthorized_on_a_malformed_user_uuid(self) -> None:
+        for malformed in MALFORMED_UUIDS:
+            with (
+                self.subTest(user_uuid=malformed),
+                patch(
+                    'wazo_chatd.plugin_helpers.tenant.token',
+                    _token(malformed, TENANT_UUID),
+                ),
+            ):
+                assert_that(calling(get_token_uuids), raises(Unauthorized))
+
+    def test_raises_unauthorized_on_a_malformed_tenant_uuid(self) -> None:
+        for malformed in MALFORMED_UUIDS:
+            with (
+                self.subTest(tenant_uuid=malformed),
+                patch(
+                    'wazo_chatd.plugin_helpers.tenant.token',
+                    _token(USER_UUID, malformed),
+                ),
+            ):
+                assert_that(calling(get_token_uuids), raises(Unauthorized))
 
 
 class TestGetTenantUuids(unittest.TestCase):

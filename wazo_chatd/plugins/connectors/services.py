@@ -12,6 +12,7 @@ from requests.exceptions import HTTPError, RequestException
 
 from wazo_chatd.exceptions import UnknownRoomException, UnknownUserException
 from wazo_chatd.plugin_helpers.tenant import make_uuid5
+from wazo_chatd.plugin_helpers.uuids import parse_uuids
 from wazo_chatd.plugins.connectors.exceptions import (
     AuthServiceUnavailableException,
     InvalidIdentityException,
@@ -66,7 +67,6 @@ class ConnectorService:
 
         try:
             user_data = self._auth_client.users.get(str(user_uuid))
-            tenant_uuid = UUID(user_data['tenant_uuid'])
         except HTTPError as e:
             if (status := getattr(e.response, 'status_code', None)) == 404:
                 raise UnknownUserException(user_uuid)
@@ -74,6 +74,14 @@ class ConnectorService:
             raise AuthServiceUnavailableException()
         except RequestException:
             raise AuthServiceUnavailableException()
+
+        parsed = parse_uuids(
+            f'the tenant of user {user_uuid} from wazo-auth',
+            user_data.get('tenant_uuid'),
+        )
+        if parsed is None:
+            raise UnknownUserException(user_uuid)
+        (tenant_uuid,) = parsed
 
         if tenant_uuid not in visible_tenants:
             # 404, don't leak cross-tenant existence.

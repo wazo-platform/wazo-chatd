@@ -6,6 +6,8 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from xivo.auth_verifier import Unauthorized
 from xivo.tenant_flask_helpers import Tenant, token
 
+from wazo_chatd.plugin_helpers.uuids import parse_uuids
+
 
 def get_tenant_uuids(recurse: bool = False) -> list[UUID]:
     tenant_uuid = Tenant.autodetect().uuid
@@ -16,10 +18,11 @@ def get_tenant_uuids(recurse: bool = False) -> list[UUID]:
 
 def get_token_uuids() -> tuple[UUID, UUID]:
     """Return the user uuid and the tenant uuid of the request's token."""
-    user_uuid, tenant_uuid = token.user_uuid, token.tenant_uuid
-    if not user_uuid or not tenant_uuid:
+    uuids = parse_uuids('a token', token.user_uuid, token.tenant_uuid)
+    if uuids is None:
         raise Unauthorized(token.uuid)
-    return UUID(user_uuid), UUID(tenant_uuid)
+    user_uuid, tenant_uuid = uuids
+    return user_uuid, tenant_uuid
 
 
 def make_uuid5(tenant_uuid: UUID, key: str) -> UUID:
