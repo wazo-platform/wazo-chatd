@@ -3,6 +3,7 @@
 
 from collections.abc import Sequence
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import Boolean
 from sqlalchemy.orm import joinedload
@@ -48,7 +49,7 @@ class SessionDAO:
     def create_all(self, sessions: list[Session]) -> None:
         bulk_insert(self.session, sessions)
 
-    def delete_by_uuids(self, uuids: Sequence[str]) -> None:
+    def delete_by_uuids(self, uuids: Sequence[UUID]) -> None:
         bulk_delete(self.session, Session, Session.uuid, uuids)
 
     def update_all(self, sessions: Sequence[dict[str, Any]]) -> None:

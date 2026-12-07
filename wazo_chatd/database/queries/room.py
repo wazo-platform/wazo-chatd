@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Collection
+from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, distinct, or_, select, text
@@ -51,9 +53,9 @@ class RoomDAO:
 
     def list_(
         self,
-        tenant_uuids: list[str] | None,
-        member_uuid: str,
-        user_uuids: Collection[str] = (),
+        tenant_uuids: list[UUID] | None,
+        member_uuid: UUID,
+        user_uuids: Collection[UUID] = (),
         exact_user_uuids: bool = False,
     ) -> list[Room]:
         query = self._list_query(
@@ -63,9 +65,9 @@ class RoomDAO:
 
     def _list_query(
         self,
-        tenant_uuids: list[str] | None,
-        member_uuid: str,
-        user_uuids: Collection[str],
+        tenant_uuids: list[UUID] | None,
+        member_uuid: UUID,
+        user_uuids: Collection[UUID],
         exact_user_uuids: bool,
     ) -> Query:
         rooms = select(RoomUser.room_uuid).where(RoomUser.uuid == member_uuid)
@@ -99,7 +101,7 @@ class RoomDAO:
         self.session.flush()
         return message
 
-    def find_tenant_by_external_id(self, external_id: str, backend: str) -> str | None:
+    def find_tenant_by_external_id(self, external_id: str, backend: str) -> UUID | None:
         stmt = (
             select(RoomMessage.tenant_uuid)
             .join(
@@ -112,8 +114,7 @@ class RoomDAO:
             )
             .limit(1)
         )
-        result = self.session.execute(stmt).scalars().first()
-        return str(result) if result is not None else None
+        return self.session.execute(stmt).scalars().first()
 
     def add_message_meta(self, meta, initial_record):
         self.session.add(meta)
@@ -238,11 +239,11 @@ class RoomDAO:
     def _list_filter(
         self,
         query: Query,
-        search=None,
-        from_date=None,
-        distinct=None,
-        **ignored,
-    ):
+        search: str | None = None,
+        from_date: datetime | None = None,
+        distinct: str | None = None,
+        **ignored: Any,
+    ) -> Query:
         if distinct is not None:
             distinct_field = getattr(RoomMessage, distinct)
             distinct_query = (

@@ -29,7 +29,7 @@ class UserIdentityDAO:
     def session(self) -> Session:
         return self._session()
 
-    def ensure_tenant_and_user_exist(self, tenant_uuid: str, user_uuid: str) -> None:
+    def ensure_tenant_and_user_exist(self, tenant_uuid: UUID, user_uuid: UUID) -> None:
         self.session.execute(
             pg_insert(Tenant).values(uuid=tenant_uuid).on_conflict_do_nothing()
         )
@@ -55,9 +55,9 @@ class UserIdentityDAO:
 
     def get(
         self,
-        tenant_uuids: Iterable[str],
-        identity_uuid: str,
-        user_uuid: str | None = None,
+        tenant_uuids: Iterable[UUID],
+        identity_uuid: UUID,
+        user_uuid: UUID | None = None,
     ) -> UserIdentity:
         statement = select(UserIdentity).where(
             UserIdentity.tenant_uuid.in_(tenant_uuids),
@@ -71,7 +71,7 @@ class UserIdentityDAO:
         return result
 
     def find(
-        self, identity_uuid: str | UUID, user_uuid: str | None = None
+        self, identity_uuid: UUID, user_uuid: UUID | None = None
     ) -> UserIdentity | None:
         statement = select(UserIdentity).where(UserIdentity.uuid == identity_uuid)
         if user_uuid is not None:
@@ -96,8 +96,8 @@ class UserIdentityDAO:
 
     def list_(
         self,
-        tenant_uuids: Iterable[str] | None = None,
-        user_uuid: str | None = None,
+        tenant_uuids: Iterable[UUID] | None = None,
+        user_uuid: UUID | None = None,
         backends: Iterable[str] | None = None,
         types: Iterable[str] | None = None,
         **filter_parameters: Any,
@@ -110,8 +110,8 @@ class UserIdentityDAO:
 
     def count(
         self,
-        tenant_uuids: Iterable[str] | None = None,
-        user_uuid: str | None = None,
+        tenant_uuids: Iterable[UUID] | None = None,
+        user_uuid: UUID | None = None,
         backends: Iterable[str] | None = None,
         types: Iterable[str] | None = None,
         **filter_parameters: Any,
@@ -122,7 +122,7 @@ class UserIdentityDAO:
         count_statement = select(func.count()).select_from(statement.subquery())
         return int(self.session.execute(count_statement).scalar_one())
 
-    def find_tenant_by_identity(self, identity: str, backend: str) -> str | None:
+    def find_tenant_by_identity(self, identity: str, backend: str) -> UUID | None:
         statement = (
             select(UserIdentity.tenant_uuid)
             .where(
@@ -131,10 +131,9 @@ class UserIdentityDAO:
             )
             .limit(1)
         )
-        result = self.session.execute(statement).scalars().first()
-        return str(result) if result is not None else None
+        return self.session.execute(statement).scalars().first()
 
-    def has_identities_for_backend(self, tenant_uuid: str, backend: str) -> bool:
+    def has_identities_for_backend(self, tenant_uuid: UUID, backend: str) -> bool:
         statement = select(
             exists()
             .where(UserIdentity.tenant_uuid == tenant_uuid)
@@ -143,7 +142,7 @@ class UserIdentityDAO:
         return bool(self.session.execute(statement).scalar_one())
 
     def list_bound_identities(
-        self, identities: Iterable[str], tenant_uuids: Iterable[str]
+        self, identities: Iterable[str], tenant_uuids: Iterable[UUID]
     ) -> set[str]:
         statement = (
             select(UserIdentity.identity)
@@ -157,26 +156,26 @@ class UserIdentityDAO:
 
     def list_identities_by_users(
         self,
-        user_uuids: Iterable[str],
+        user_uuids: Iterable[UUID],
         backend: str,
-    ) -> dict[str, str]:
+    ) -> dict[UUID, str]:
         statement = select(UserIdentity.user_uuid, UserIdentity.identity).where(
             UserIdentity.user_uuid.in_(list(user_uuids)),
             UserIdentity.backend == backend,
         )
         return {
-            str(user_uuid): str(identity)
+            user_uuid: str(identity)
             for user_uuid, identity in self.session.execute(statement).all()
         }
 
-    def list_tenant_backends(self) -> list[tuple[str, str]]:
+    def list_tenant_backends(self) -> list[tuple[UUID, str]]:
         statement = select(UserIdentity.tenant_uuid, UserIdentity.backend).distinct()
         return list(self.session.execute(statement).all())  # type: ignore[arg-type]
 
     def list_types_by_users(
         self,
-        user_uuids: list[str],
-    ) -> dict[str, set[str]]:
+        user_uuids: list[UUID],
+    ) -> dict[UUID, set[str]]:
         statement = (
             select(UserIdentity.user_uuid, UserIdentity.type_)
             .where(UserIdentity.user_uuid.in_(user_uuids))
@@ -184,17 +183,17 @@ class UserIdentityDAO:
         )
 
         rows = self.session.execute(statement).all()
-        result: dict[str, set[str]] = {uid: set() for uid in user_uuids}
+        result: dict[UUID, set[str]] = {uid: set() for uid in user_uuids}
 
         for user_uuid_val, type_ in rows:
-            result[str(user_uuid_val)].add(type_)
+            result[user_uuid_val].add(type_)
 
         return result
 
     def resolve_users_by_identities(
         self,
         identities: Iterable[str],
-        tenant_uuid: str | None = None,
+        tenant_uuid: UUID | None = None,
     ) -> dict[str, User]:
         statement = (
             select(UserIdentity)
@@ -210,8 +209,8 @@ class UserIdentityDAO:
 
     def _build_list_query(
         self,
-        tenant_uuids: Iterable[str] | None,
-        user_uuid: str | None,
+        tenant_uuids: Iterable[UUID] | None,
+        user_uuid: UUID | None,
         backends: Iterable[str] | None,
         types: Iterable[str] | None,
     ) -> Select:
@@ -235,7 +234,7 @@ class UserIdentityDAO:
         self,
         statement: Select,
         search: str | None = None,
-        user_uuids: list[str] | None = None,
+        user_uuids: list[UUID] | None = None,
         backend: str | None = None,
         type_: str | None = None,
         identity: str | None = None,

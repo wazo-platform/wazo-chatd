@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -52,15 +53,15 @@ class AsyncUserIdentityDAO:
         result = await self.session.execute(stmt)
         return {str(record.identity): record.user for record in result.scalars().all()}
 
-    async def list_tenant_backends(self) -> list[tuple[str, str]]:
+    async def list_tenant_backends(self) -> list[tuple[UUID, str]]:
         stmt = select(UserIdentity.tenant_uuid, UserIdentity.backend).distinct()
         result = await self.session.execute(stmt)
-        return [(str(row[0]), row[1]) for row in result.all()]
+        return [(row[0], row[1]) for row in result.all()]
 
     async def list_(
         self,
-        tenant_uuids: Iterable[str] | None = None,
-        user_uuid: str | None = None,
+        tenant_uuids: Iterable[UUID] | None = None,
+        user_uuid: UUID | None = None,
         backends: Iterable[str] | None = None,
     ) -> list[UserIdentity]:
         stmt = select(UserIdentity)
