@@ -6,7 +6,8 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, exc, func, select
+from sqlalchemy import and_, distinct, exc, func, select
+from sqlalchemy.dialects.postgresql import array_agg
 from sqlalchemy.orm import joinedload, selectinload
 
 from wazo_chatd.database.async_helpers import get_async_session
@@ -270,16 +271,19 @@ class AsyncRoomDAO:
         participants: list[RoomUser],
     ) -> Room | None:
         participant_uuids = [p.uuid for p in participants]
-        n = len(participant_uuids)
 
+        participant_rooms = select(RoomUser.room_uuid).where(
+            RoomUser.uuid == participant_uuids[0]
+        )
+        members = array_agg(distinct(RoomUser.uuid))
         exact_match = (
             select(RoomUser.room_uuid)
+            .where(RoomUser.room_uuid.in_(participant_rooms))
             .group_by(RoomUser.room_uuid)
             .having(
                 and_(
-                    func.count() == n,
-                    func.count(func.nullif(RoomUser.uuid.in_(participant_uuids), False))
-                    == n,
+                    members.contains(participant_uuids),
+                    members.contained_by(participant_uuids),  # type: ignore[attr-defined]
                 )
             )
         ).subquery()

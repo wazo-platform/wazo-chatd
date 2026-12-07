@@ -8,13 +8,19 @@ from __future__ import annotations
 import pytest
 
 from wazo_chatd.database.delivery import DeliveryStatus
-from wazo_chatd.database.models import MessageDelivery, MessageMeta, Room, RoomMessage
+from wazo_chatd.database.models import (
+    MessageDelivery,
+    MessageMeta,
+    Room,
+    RoomMessage,
+    RoomUser,
+)
 from wazo_chatd.database.queries.async_.room import AsyncRoomDAO
 from wazo_chatd.exceptions import DuplicateExternalIdException
 
 from .helpers import fixtures
 from .helpers.async_ import run_async
-from .helpers.base import DBIntegrationTest, use_asset
+from .helpers.base import WAZO_UUID, DBIntegrationTest, use_asset
 
 
 def _build_message(
@@ -526,3 +532,59 @@ class TestVisibilityFilter(DBIntegrationTest):
 
         contents = sorted(m.content for m in messages)
         assert contents == ['other user delivered', 'sender pending']
+
+
+FIND_USER_1 = '00000000-0000-4000-8000-000000000301'
+FIND_USER_2 = '00000000-0000-4000-8000-000000000302'
+FIND_USER_3 = '00000000-0000-4000-8000-000000000303'
+FIND_OTHER_WAZO_UUID = '00000000-0000-4000-8000-000000000304'
+
+
+def _participants(*user_uuids: str) -> list[RoomUser]:
+    return [RoomUser(uuid=user_uuid) for user_uuid in user_uuids]
+
+
+@use_asset('database')
+class TestAsyncFindRoom(DBIntegrationTest):
+    @fixtures.db.room(users=[{'uuid': FIND_USER_1}, {'uuid': FIND_USER_2}])
+    @fixtures.db.room(users=[{'uuid': FIND_USER_1}, {'uuid': FIND_USER_3}])
+    @fixtures.db.room(users=[{'uuid': FIND_USER_1}, {'uuid': FIND_USER_2}, {'uuid': FIND_USER_3}])  # fmt: skip
+    @run_async
+    async def test_returns_the_room_of_exactly_the_participants(self, room_12, *_):
+        dao = AsyncRoomDAO()
+
+        for participants in (
+            _participants(FIND_USER_1, FIND_USER_2),
+            _participants(FIND_USER_2, FIND_USER_1),
+        ):
+            room = await dao.find_room(str(room_12.tenant_uuid), participants)
+            assert room is not None
+            assert room.uuid == room_12.uuid
+
+    @fixtures.db.room(users=[{'uuid': FIND_USER_1}, {'uuid': FIND_USER_2}])
+    @run_async
+    async def test_returns_none_without_a_room_of_exactly_the_participants(self, room):
+        dao = AsyncRoomDAO()
+
+        for participants in (
+            _participants(FIND_USER_1),
+            _participants(FIND_USER_1, FIND_USER_3),
+        ):
+            assert await dao.find_room(str(room.tenant_uuid), participants) is None
+
+    @fixtures.db.room(
+        users=[
+            {'uuid': FIND_USER_1, 'wazo_uuid': WAZO_UUID},
+            {'uuid': FIND_USER_1, 'wazo_uuid': FIND_OTHER_WAZO_UUID},
+            {'uuid': FIND_USER_2},
+        ]
+    )
+    @run_async
+    async def test_returns_the_room_of_a_participant_held_twice(self, room):
+        dao = AsyncRoomDAO()
+        participants = _participants(FIND_USER_1, FIND_USER_2)
+
+        found = await dao.find_room(str(room.tenant_uuid), participants)
+
+        assert found is not None
+        assert found.uuid == room.uuid
