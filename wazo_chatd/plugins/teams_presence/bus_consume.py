@@ -1,12 +1,14 @@
-# Copyright 2022-2025 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2022-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from wazo_chatd.asyncio_ import CoreAsyncio
 from wazo_chatd.bus import BusConsumer
+from wazo_chatd.plugin_helpers.bus import parse_event_uuids
 
 from .log import make_logger
 from .services import TeamsService
@@ -32,11 +34,16 @@ class BusEventHandler:
         setattr(dispatch, '__name__', handler.__name__)
         self.bus.subscribe(event_name, dispatch)
 
-    async def on_external_auth_added(self, payload):
-        user_uuid, auth_name = payload.values()
+    async def on_external_auth_added(self, payload: dict[str, Any]) -> None:
+        raw_user_uuid, auth_name = payload.values()
 
         if auth_name != 'microsoft':
             return
+
+        uuids = parse_event_uuids('auth_user_external_auth_added', raw_user_uuid)
+        if uuids is None:
+            return
+        (user_uuid,) = uuids
 
         logger.debug('connecting user `%s`', user_uuid)
         try:
@@ -44,11 +51,16 @@ class BusEventHandler:
         except Exception:
             logger.exception('an exception occured while creating subscription')
 
-    async def on_external_auth_deleted(self, payload):
-        user_uuid, auth_name = payload.values()
+    async def on_external_auth_deleted(self, payload: dict[str, Any]) -> None:
+        raw_user_uuid, auth_name = payload.values()
 
         if auth_name != 'microsoft':
             return
+
+        uuids = parse_event_uuids('auth_user_external_auth_deleted', raw_user_uuid)
+        if uuids is None:
+            return
+        (user_uuid,) = uuids
 
         logger.debug('disconnecting user `%s`', user_uuid)
         try:
