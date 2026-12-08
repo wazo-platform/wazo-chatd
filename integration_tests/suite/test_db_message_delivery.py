@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 
 from wazo_chatd.database.delivery import DeliveryStatus
@@ -137,7 +139,7 @@ class TestFindTenantByExternalId(DBIntegrationTest):
     )
     def test_join_through_message_delivery(self, room):
         result = self._dao.room.find_tenant_by_external_id('SM_LOOKUP', 'twilio')
-        assert result == str(room.tenant_uuid)
+        assert result == room.tenant_uuid
 
     @fixtures.db.room(messages=[{'content': 'no external'}])
     def test_returns_none_when_not_found(self, room):
@@ -221,7 +223,7 @@ class TestAsyncListPendingExternalIds(DBIntegrationTest):
     async def test_returns_only_non_terminal_for_backend(self, room):
         dao = AsyncRoomDAO()
         result = await dao.list_pending_external_ids(
-            tenant_uuid=str(room.tenant_uuid), backend='twilio'
+            tenant_uuid=room.tenant_uuid, backend='twilio'
         )
 
         assert result == ['SM_PENDING']
@@ -274,7 +276,7 @@ class TestAsyncFindMatchingSignature(DBIntegrationTest):
     @run_async
     async def test_returns_meta_when_signature_matches_within_window(self, room):
         dao = AsyncRoomDAO()
-        meta = await dao.find_matching_signature(str(room.uuid), 'sig-abc')
+        meta = await dao.find_matching_signature(room.uuid, 'sig-abc')
         assert meta is not None
         assert meta.message_uuid == room.messages[0].uuid
 
@@ -297,9 +299,7 @@ class TestAsyncFindMatchingSignature(DBIntegrationTest):
     async def test_returns_none_when_signature_outside_window(self, room):
         dao = AsyncRoomDAO()
         assert (
-            await dao.find_matching_signature(
-                str(room.uuid), 'sig-abc', window_seconds=0
-            )
+            await dao.find_matching_signature(room.uuid, 'sig-abc', window_seconds=0)
             is None
         )
 
@@ -322,7 +322,7 @@ class TestAsyncFindMatchingSignature(DBIntegrationTest):
     @run_async
     async def test_returns_none_for_different_room(self, room_a, room_b):
         dao = AsyncRoomDAO()
-        assert await dao.find_matching_signature(str(room_b.uuid), 'sig-abc') is None
+        assert await dao.find_matching_signature(room_b.uuid, 'sig-abc') is None
 
 
 @use_asset('database')
@@ -534,13 +534,13 @@ class TestVisibilityFilter(DBIntegrationTest):
         assert contents == ['other user delivered', 'sender pending']
 
 
-FIND_USER_1 = '00000000-0000-4000-8000-000000000301'
-FIND_USER_2 = '00000000-0000-4000-8000-000000000302'
-FIND_USER_3 = '00000000-0000-4000-8000-000000000303'
-FIND_OTHER_WAZO_UUID = '00000000-0000-4000-8000-000000000304'
+FIND_USER_1 = UUID('00000000-0000-4000-8000-000000000301')
+FIND_USER_2 = UUID('00000000-0000-4000-8000-000000000302')
+FIND_USER_3 = UUID('00000000-0000-4000-8000-000000000303')
+FIND_OTHER_WAZO_UUID = UUID('00000000-0000-4000-8000-000000000304')
 
 
-def _participants(*user_uuids: str) -> list[RoomUser]:
+def _participants(*user_uuids: UUID) -> list[RoomUser]:
     return [RoomUser(uuid=user_uuid) for user_uuid in user_uuids]
 
 
@@ -557,7 +557,7 @@ class TestAsyncFindRoom(DBIntegrationTest):
             _participants(FIND_USER_1, FIND_USER_2),
             _participants(FIND_USER_2, FIND_USER_1),
         ):
-            room = await dao.find_room(str(room_12.tenant_uuid), participants)
+            room = await dao.find_room(room_12.tenant_uuid, participants)
             assert room is not None
             assert room.uuid == room_12.uuid
 
@@ -570,7 +570,7 @@ class TestAsyncFindRoom(DBIntegrationTest):
             _participants(FIND_USER_1),
             _participants(FIND_USER_1, FIND_USER_3),
         ):
-            assert await dao.find_room(str(room.tenant_uuid), participants) is None
+            assert await dao.find_room(room.tenant_uuid, participants) is None
 
     @fixtures.db.room(
         users=[
@@ -584,7 +584,7 @@ class TestAsyncFindRoom(DBIntegrationTest):
         dao = AsyncRoomDAO()
         participants = _participants(FIND_USER_1, FIND_USER_2)
 
-        found = await dao.find_room(str(room.tenant_uuid), participants)
+        found = await dao.find_room(room.tenant_uuid, participants)
 
         assert found is not None
         assert found.uuid == room.uuid

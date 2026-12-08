@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import Any, ClassVar
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 import pytest
 from sqlalchemy.exc import OperationalError
@@ -39,6 +40,18 @@ from wazo_chatd.plugins.connectors.types import (
 )
 
 FIXED_NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000000001')
+OTHER_TENANT_UUID = UUID('00000000-0000-4000-8000-000000000002')
+ROOM_UUID = UUID('00000000-0000-4000-8000-000000000101')
+MESSAGE_UUID = UUID('00000000-0000-4000-8000-000000000201')
+ORIGINAL_MESSAGE_UUID = UUID('00000000-0000-4000-8000-000000000202')
+SENDER_UUID = UUID('00000000-0000-4000-8000-000000000301')
+RECIPIENT_UUID = UUID('00000000-0000-4000-8000-000000000302')
+USER_UUID = UUID('00000000-0000-4000-8000-000000000303')
+WAZO_USER_UUID = UUID('00000000-0000-4000-8000-000000000304')
+SENDER_WAZO_UUID = UUID('00000000-0000-4000-8000-000000000305')
+WAZO_UUID = UUID('00000000-0000-4000-8000-0000000c4a7d')
 
 
 def _mock_add_delivery_record() -> AsyncMock:
@@ -122,27 +135,27 @@ class TestDeliveryExecutorOutboundSend(unittest.IsolatedAsyncioTestCase):
         self.connector = _FakeConnector()
         self.notifier = AsyncMock()
         self.executor = DeliveryExecutor(
-            config={'uuid': 'test-wazo-uuid'},
+            config={'uuid': str(WAZO_UUID)},
             registry=self.registry,
             notifier=self.notifier,
             store=ConnectorStore(Mock(), ConnectorRegistry()),
         )
-        self.executor._store._cache[('tenant-uuid', 'sms_backend')] = self.connector  # type: ignore[assignment]
-        self.executor._store._expires_at[('tenant-uuid', 'sms_backend')] = (
+        self.executor._store._cache[(TENANT_UUID, 'sms_backend')] = self.connector  # type: ignore[assignment]
+        self.executor._store._expires_at[(TENANT_UUID, 'sms_backend')] = (
             time.monotonic() + 300.0
         )
         self.executor._dao.room.add_delivery_record = _mock_add_delivery_record()
 
         sender_record = Mock(
             identity='+15551234',
-            tenant_uuid='tenant-uuid',
+            tenant_uuid=TENANT_UUID,
             backend='sms_backend',
             type_='sms',
         )
-        recipient_user = Mock(uuid='recipient-uuid', identity='+15559876')
-        sender_user = Mock(uuid='sender-uuid', identity=None)
-        room = Mock(uuid='room-uuid', users=[sender_user, recipient_user])
-        message = Mock(uuid='msg-uuid', user_uuid='sender-uuid', content='hello')
+        recipient_user = Mock(uuid=RECIPIENT_UUID, identity='+15559876')
+        sender_user = Mock(uuid=SENDER_UUID, identity=None)
+        room = Mock(uuid=ROOM_UUID, users=[sender_user, recipient_user])
+        message = Mock(uuid=MESSAGE_UUID, user_uuid=SENDER_UUID, content='hello')
         message.room = room
 
         self.delivery = Mock(
@@ -154,7 +167,7 @@ class TestDeliveryExecutorOutboundSend(unittest.IsolatedAsyncioTestCase):
             status=DeliveryStatus.PENDING.value,
         )
         self.meta = Mock()
-        self.meta.message_uuid = 'msg-uuid'
+        self.meta.message_uuid = MESSAGE_UUID
         self.meta.backend = 'sms_backend'
         self.meta.sender_identity = sender_record
         self.meta.message = message
@@ -172,6 +185,16 @@ class TestDeliveryExecutorOutboundSend(unittest.IsolatedAsyncioTestCase):
         await self.executor.route_outbound_delivery('1')
 
         assert self.delivery.external_id == 'ext-msg-id-123'
+
+    async def test_outbound_message_holds_the_uuids_as_strings(self) -> None:
+        await self.executor.route_outbound_delivery('1')
+
+        sent = self.connector.last_sent
+        assert sent is not None
+        assert sent.room_uuid == str(ROOM_UUID)
+        assert sent.message_uuid == str(MESSAGE_UUID)
+        assert sent.sender_uuid == str(SENDER_UUID)
+        assert sent.metadata == {'idempotency_key': str(MESSAGE_UUID)}
 
     async def test_success_writes_accepted_only(self) -> None:
         await self.executor.route_outbound_delivery('1')
@@ -305,15 +328,13 @@ class TestDeliveryExecutorRouteOutbound(unittest.IsolatedAsyncioTestCase):
         self.connector = _FakeConnector()
         self.store = ConnectorStore(Mock(), ConnectorRegistry())
         self.executor = DeliveryExecutor(
-            config={'uuid': 'test-wazo-uuid'},
+            config={'uuid': str(WAZO_UUID)},
             registry=self.registry,
             notifier=AsyncMock(),
             store=self.store,
         )
-        self.store._cache[('tenant-uuid', 'sms_backend')] = self.connector  # type: ignore[assignment]
-        self.store._expires_at[('tenant-uuid', 'sms_backend')] = (
-            time.monotonic() + 300.0
-        )
+        self.store._cache[(TENANT_UUID, 'sms_backend')] = self.connector  # type: ignore[assignment]
+        self.store._expires_at[(TENANT_UUID, 'sms_backend')] = time.monotonic() + 300.0
         self.executor._dao.room.add_delivery_record = _mock_add_delivery_record()
 
     def tearDown(self) -> None:
@@ -324,14 +345,14 @@ class TestDeliveryExecutorRouteOutbound(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         sender_identity = Mock(
             identity='+15551234',
-            tenant_uuid='tenant-uuid',
+            tenant_uuid=TENANT_UUID,
             backend='sms_backend',
             type_='sms',
         )
-        recipient_user = Mock(uuid='recipient-uuid', identity=None)
-        sender_user = Mock(uuid='sender-uuid', identity=None)
-        room = Mock(uuid='room-uuid', users=[sender_user, recipient_user])
-        message = Mock(uuid='msg-uuid', user_uuid='sender-uuid', content='hello')
+        recipient_user = Mock(uuid=RECIPIENT_UUID, identity=None)
+        sender_user = Mock(uuid=SENDER_UUID, identity=None)
+        room = Mock(uuid=ROOM_UUID, users=[sender_user, recipient_user])
+        message = Mock(uuid=MESSAGE_UUID, user_uuid=SENDER_UUID, content='hello')
 
         delivery = Mock(
             id=1,
@@ -342,7 +363,7 @@ class TestDeliveryExecutorRouteOutbound(unittest.IsolatedAsyncioTestCase):
             status=DeliveryStatus.PENDING.value,
         )
         meta = Mock()
-        meta.message_uuid = 'msg-uuid'
+        meta.message_uuid = MESSAGE_UUID
         meta.sender_identity = sender_identity
         meta.message = message
         meta.message.room = room
@@ -385,7 +406,7 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.registry.get_backend.side_effect = KeyError
         self.notifier = AsyncMock()
         self.executor = DeliveryExecutor(
-            config={'uuid': 'test-wazo-uuid'},
+            config={'uuid': str(WAZO_UUID)},
             registry=self.registry,
             notifier=self.notifier,
             store=ConnectorStore(Mock(), ConnectorRegistry()),
@@ -455,9 +476,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.session.add.assert_not_called()
 
     async def test_route_inbound_creates_message_and_meta(self) -> None:
-        recipient = Mock(uuid='wazo-user-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='wazo-user-uuid')]
+        recipient = Mock(uuid=WAZO_USER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=WAZO_USER_UUID)]
 
         inbound = _make_inbound()
 
@@ -476,9 +497,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         assert message.meta.backend == 'sms_backend'
 
     async def test_route_inbound_publishes_message_event(self) -> None:
-        recipient = Mock(uuid='wazo-user-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='wazo-user-uuid')]
+        recipient = Mock(uuid=WAZO_USER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=WAZO_USER_UUID)]
 
         inbound = _make_inbound()
 
@@ -496,9 +517,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
     async def test_route_inbound_publishes_room_created_event_for_new_room(
         self,
     ) -> None:
-        recipient = Mock(uuid='wazo-user-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='wazo-user-uuid')]
+        recipient = Mock(uuid=WAZO_USER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=WAZO_USER_UUID)]
 
         inbound = _make_inbound()
 
@@ -516,9 +537,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
     async def test_route_inbound_does_not_publish_room_created_for_existing_room(
         self,
     ) -> None:
-        recipient = Mock(uuid='wazo-user-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='wazo-user-uuid')]
+        recipient = Mock(uuid=WAZO_USER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=WAZO_USER_UUID)]
 
         inbound = _make_inbound()
 
@@ -535,9 +556,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.executor._dao.room.create_room.assert_not_awaited()
 
     async def test_route_inbound_concurrent_serializes_room_creation(self) -> None:
-        recipient = Mock(uuid='wazo-user-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='wazo-user-uuid')]
+        recipient = Mock(uuid=WAZO_USER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=WAZO_USER_UUID)]
 
         find_results: list[Mock | None] = [None, room]
 
@@ -562,26 +583,39 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.notifier.room_created.assert_awaited_once_with(room)
 
     async def test_route_inbound_resolves_sender_to_wazo_user(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        sender = Mock(uuid='sender-wazo-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid'), Mock(uuid='sender-wazo-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        sender = Mock(uuid=SENDER_WAZO_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID), Mock(uuid=SENDER_WAZO_UUID)]
 
         self._stub_inbound({'+15551234': recipient, '+15559876': sender}, room)
 
         await self.executor.route_inbound(_make_inbound())
 
         participants = self.executor._dao.room.find_room.call_args.args[1]
-        sender_participant = [
-            p for p in participants if str(p.uuid) == 'sender-wazo-uuid'
-        ][0]
+        sender_participant = [p for p in participants if p.uuid == SENDER_WAZO_UUID][0]
         assert sender_participant.identity is None
 
+    async def test_route_inbound_participants_hold_the_config_wazo_uuid_as_uuid(
+        self,
+    ) -> None:
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
+
+        self._stub_inbound({'+15551234': recipient}, room)
+
+        await self.executor.route_inbound(_make_inbound())
+
+        participants = self.executor._dao.room.find_room.call_args.args[1]
+        assert [p.wazo_uuid for p in participants] == [WAZO_UUID, WAZO_UUID]
+        assert all(type(p.wazo_uuid) is UUID for p in participants)
+
     async def test_route_inbound_cross_tenant_sender_stays_external(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        sender = Mock(uuid='sender-wazo-uuid', tenant_uuid='other-tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        sender = Mock(uuid=SENDER_WAZO_UUID, tenant_uuid=OTHER_TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         self._stub_inbound({'+15551234': recipient, '+15559876': sender}, room)
 
@@ -590,15 +624,15 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         participants = self.executor._dao.room.find_room.call_args.args[1]
         sender_participant = [p for p in participants if p.identity is not None][0]
         assert sender_participant.identity == '+15559876'
-        assert sender_participant.tenant_uuid == 'tenant-uuid'
-        assert sender_participant.uuid == make_uuid5('tenant-uuid', '+15559876')
-        assert str(sender_participant.uuid) != 'sender-wazo-uuid'
+        assert sender_participant.tenant_uuid == TENANT_UUID
+        assert sender_participant.uuid == make_uuid5(TENANT_UUID, '+15559876')
+        assert sender_participant.uuid != SENDER_WAZO_UUID
         self.executor._dao.room.find_matching_signature.assert_not_awaited()
 
     async def test_route_inbound_unresolved_sender_stays_external(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         self._stub_inbound({'+15551234': recipient}, room)
 
@@ -609,10 +643,10 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         assert sender_participant.identity == '+15559876'
 
     async def test_route_inbound_echo_dropped(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        sender = Mock(uuid='sender-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid'), Mock(uuid='sender-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        sender = Mock(uuid=SENDER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID), Mock(uuid=SENDER_UUID)]
 
         inbound = _make_inbound()
 
@@ -630,7 +664,7 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
             status='accepted',
         )
         original_meta = Mock(
-            message_uuid='original-msg-uuid',
+            message_uuid=ORIGINAL_MESSAGE_UUID,
             message=Mock(room=room),
             deliveries=[original_delivery],
         )
@@ -649,10 +683,10 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.notifier.delivery_status_updated.assert_awaited_once()
 
     async def test_route_inbound_no_echo_creates_message(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        sender = Mock(uuid='sender-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid'), Mock(uuid='sender-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        sender = Mock(uuid=SENDER_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID), Mock(uuid=SENDER_UUID)]
 
         self._stub_inbound({'+15551234': recipient, '+15559876': sender}, room)
 
@@ -663,9 +697,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
     async def test_route_inbound_returns_retry_delay_on_transient_failure(
         self,
     ) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         inbound = _make_inbound()
 
@@ -684,9 +718,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.notifier.message_created.assert_not_awaited()
 
     async def test_route_inbound_raises_after_attempts_exhausted(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         inbound = _make_inbound()
 
@@ -705,9 +739,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_route_inbound_duplicate_external_id_dropped(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         inbound = _make_inbound()
 
@@ -728,9 +762,9 @@ class TestDeliveryExecutorRouteInbound(unittest.IsolatedAsyncioTestCase):
         self.notifier.message_created.assert_not_awaited()
 
     async def test_route_inbound_external_sender_skips_dedup(self) -> None:
-        recipient = Mock(uuid='recipient-uuid', tenant_uuid='tenant-uuid')
-        room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
-        room.users = [Mock(uuid='recipient-uuid')]
+        recipient = Mock(uuid=RECIPIENT_UUID, tenant_uuid=TENANT_UUID)
+        room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
+        room.users = [Mock(uuid=RECIPIENT_UUID)]
 
         inbound = _make_inbound()
 
@@ -816,7 +850,7 @@ class TestDeliveryExecutorRouteStatusUpdate(unittest.IsolatedAsyncioTestCase):
         self.store = ConnectorStore(Mock(), ConnectorRegistry())
         self.notifier = AsyncMock()
         self.executor = DeliveryExecutor(
-            config={'uuid': 'test-wazo-uuid'},
+            config={'uuid': str(WAZO_UUID)},
             registry=self.registry,
             notifier=self.notifier,
             store=self.store,
@@ -841,9 +875,9 @@ class TestDeliveryExecutorRouteStatusUpdate(unittest.IsolatedAsyncioTestCase):
             status='accepted',
         )
         meta = Mock()
-        meta.message_uuid = 'msg-uuid'
+        meta.message_uuid = MESSAGE_UUID
         meta.message = Mock()
-        meta.message.room = Mock(uuid='room-uuid', tenant_uuid='tenant-uuid')
+        meta.message.room = Mock(uuid=ROOM_UUID, tenant_uuid=TENANT_UUID)
         meta.message.room.users = [Mock(uuid='user-1')]
         meta.deliveries = [delivery]
         delivery.meta = meta
@@ -909,7 +943,7 @@ class TestDeliveryExecutorRecovery(unittest.IsolatedAsyncioTestCase):
         self.session = AsyncMock()
         self.token = _current_session.set(self.session)
         self.executor = DeliveryExecutor(
-            config={'uuid': 'test-wazo-uuid'},
+            config={'uuid': str(WAZO_UUID)},
             registry=Mock(),
             notifier=AsyncMock(),
             store=ConnectorStore(Mock(), ConnectorRegistry()),

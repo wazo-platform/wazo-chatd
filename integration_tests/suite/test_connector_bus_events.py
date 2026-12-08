@@ -132,7 +132,7 @@ class TestInboundMessageEvent(ConnectorIntegrationTest):
         )
         assert response.status_code == 204
 
-        synthetic_uuid = str(make_uuid5(str(TOKEN_TENANT_UUID), EXTERNAL_IDENTITY))
+        synthetic_uuid = str(make_uuid5(TOKEN_TENANT_UUID, EXTERNAL_IDENTITY))
 
         def event_targets_external_sender():
             events = accumulator.accumulate(with_headers=True)

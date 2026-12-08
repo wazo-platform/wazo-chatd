@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import threading
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from xivo.status import Status, StatusDict
 
@@ -97,7 +98,7 @@ class ConnectorRouter:
         except Exception:
             logger.exception('Failed to populate connector store')
 
-    def list_connectors(self, tenant_uuid: str) -> list[dict[str, object]]:
+    def list_connectors(self, tenant_uuid: UUID) -> list[dict[str, object]]:
         backends = self._registry.available_backends()
         needs_auth = {name: self._registry.requires_auth(name) for name in backends}
         cached = {
@@ -137,7 +138,7 @@ class ConnectorRouter:
             raise NoSuchConnectorException(backend) from None
 
     def list_connector_identities(
-        self, tenant_uuid: str, backend: str
+        self, tenant_uuid: UUID, backend: str
     ) -> list[dict[str, object]]:
         if backend not in self._registry.available_backends():
             raise NoSuchConnectorException(backend)
@@ -186,7 +187,7 @@ class ConnectorRouter:
 
         return result
 
-    def invalidate_backend_cache(self, tenant_uuid: str, backend: str) -> None:
+    def invalidate_backend_cache(self, tenant_uuid: UUID, backend: str) -> None:
         if self._store.peek(backend, tenant_uuid) is None:
             return
 
@@ -194,14 +195,14 @@ class ConnectorRouter:
         self._delivery_runner.resync_pollers()
         self._listener_runner.resync()
 
-    def validate_tenant_backend(self, tenant_uuid: str, backend: str) -> None:
+    def validate_tenant_backend(self, tenant_uuid: UUID, backend: str) -> None:
         self._store.get(backend, tenant_uuid)
 
     def reconcile_after_create(self) -> None:
         self._delivery_runner.resync_pollers()
         self._listener_runner.resync()
 
-    def reconcile_after_delete(self, tenant_uuid: str, backend: str) -> None:
+    def reconcile_after_delete(self, tenant_uuid: UUID, backend: str) -> None:
         has_any = self._dao.user_identity.has_identities_for_backend(
             tenant_uuid, backend
         )
@@ -230,7 +231,7 @@ class ConnectorRouter:
         if context.sender_identity_uuid:
             identity = self._service.validate_identity_reachability(
                 context.room,
-                str(context.message.user_uuid),
+                context.message.user_uuid,  # type: ignore[arg-type]
                 context.sender_identity_uuid,
             )
             context.resolved_sender_identity = identity
@@ -251,7 +252,7 @@ class ConnectorRouter:
             'instances': len(self._store),
         }
 
-    def resolve_room_participants(self, body: dict, tenant_uuid: str) -> None:
+    def resolve_room_participants(self, body: dict, tenant_uuid: UUID) -> None:
         self._service.resolve_room_participants(body, tenant_uuid)
 
     def dispatch_webhook(self, data: WebhookData, backend: str | None = None) -> None:
@@ -297,13 +298,13 @@ class ConnectorRouter:
             instance = self._store.get(backend, tenant_uuid)
         except (UnknownBackendException, BackendNotConfiguredException) as exc:
             raise ConnectorParseError(
-                f'No connector instance for tenant {tenant_uuid!r} '
+                f'No connector instance for tenant {str(tenant_uuid)!r} '
                 f'backend {backend!r}'
             ) from exc
         except AuthServiceUnavailableException as exc:
             raise ConnectorTransientError(
                 f'Auth service unavailable while resolving connector for '
-                f'tenant {tenant_uuid!r} backend {backend!r}'
+                f'tenant {str(tenant_uuid)!r} backend {backend!r}'
             ) from exc
 
         if instance.verifies_signatures:
@@ -323,7 +324,7 @@ class ConnectorRouter:
 
     def _resolve_tenant(
         self, event: InboundMessage | StatusUpdate, backend: str
-    ) -> str | None:
+    ) -> UUID | None:
         match event:
             case InboundMessage(recipient=recipient):
                 return self._dao.user_identity.find_tenant_by_identity(

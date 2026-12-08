@@ -7,6 +7,7 @@ import uuid
 
 import pytest
 from wazo_chatd_client.exceptions import ChatdError
+from wazo_test_helpers.auth import MockUserToken
 
 from .helpers import fixtures
 from .helpers.base import (
@@ -31,6 +32,26 @@ class TestUserMeIdentities(ConnectorIntegrationTest):
 
         assert result['items'] == []
         assert result['total'] == 0
+
+    def test_list_with_a_malformed_token_uuid_returns_401(self):
+        for user_uuid, tenant_uuid in (
+            ('not-a-uuid', str(TOKEN_TENANT_UUID)),
+            (str(TOKEN_USER_UUID), 'not-a-uuid'),
+        ):
+            with self.subTest(user_uuid=user_uuid, tenant_uuid=tenant_uuid):
+                token = MockUserToken(
+                    str(uuid.uuid4()),
+                    user_uuid,
+                    metadata={'uuid': user_uuid, 'tenant_uuid': tenant_uuid},
+                    acl=['chatd.users.me.identities.read'],
+                )
+                self.auth.set_token(token)
+                chatd = self.asset_cls.make_chatd(token=token.token_id)
+
+                with pytest.raises(ChatdError) as exc_info:
+                    chatd.identities.list_from_user()
+
+                assert exc_info.value.status_code == 401
 
     @fixtures.db.user(uuid=TOKEN_USER_UUID, tenant_uuid=TOKEN_TENANT_UUID)
     @fixtures.db.user_identity(
@@ -401,6 +422,26 @@ class TestIdentityCreate(ConnectorIntegrationTest):
 
         assert exc_info.value.status_code == 404
         assert exc_info.value.error_id == 'unknown-user'
+
+    def test_create_for_user_with_a_malformed_tenant_returns_404(self):
+        target_user_uuid = uuid.uuid4()
+        self.auth.set_users(
+            {'uuid': str(target_user_uuid), 'tenant_uuid': 'not-a-uuid'}
+        )
+
+        with pytest.raises(ChatdError) as exc_info:
+            self.chatd.identities.create(
+                {
+                    'user_uuid': str(target_user_uuid),
+                    'backend': 'test',
+                    'type': 'test',
+                    'identity': 'test:malformed-tenant',
+                }
+            )
+
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.error_id == 'unknown-user'
+        assert self.chatd.identities.list()['total'] == 0
 
     @fixtures.db.user(uuid=USER_A_UUID)
     def test_create_unknown_backend_returns_400(self, user):

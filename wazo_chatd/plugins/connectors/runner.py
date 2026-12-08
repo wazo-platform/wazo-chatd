@@ -14,6 +14,7 @@ from collections.abc import Callable, Coroutine, Iterable
 from time import monotonic
 from types import TracebackType
 from typing import Any, ClassVar
+from uuid import UUID
 
 import asyncpg
 from sqlalchemy.exc import IntegrityError
@@ -648,7 +649,7 @@ class DeliveryRunner(Runner):
         return bool(messages)
 
     async def _track_outbound(
-        self, instance: Connector, tenant_uuid: str, backend: str
+        self, instance: Connector, tenant_uuid: UUID, backend: str
     ) -> bool:
         try:
             async with async_session_scope(self._session_factory):

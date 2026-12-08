@@ -38,23 +38,15 @@ from wazo_chatd.exceptions import UnknownRoomException
 from wazo_chatd.plugins.rooms.schemas import RoomSchema
 
 from .helpers import fixtures
-from .helpers.base import (
-    TOKEN_SUBTENANT_UUID,
-    TOKEN_TENANT_UUID,
-    UNKNOWN_UUID,
-    WAZO_UUID,
-    DBIntegrationTest,
-    use_asset,
-)
+from .helpers.base import TOKEN_SUBTENANT_UUID as TENANT_2
+from .helpers.base import TOKEN_TENANT_UUID as TENANT_1
+from .helpers.base import UNKNOWN_UUID, WAZO_UUID, DBIntegrationTest, use_asset
 
-TENANT_1 = str(TOKEN_TENANT_UUID)
-TENANT_2 = str(TOKEN_SUBTENANT_UUID)
-
-USER_UUID_1 = str(uuid.uuid4())
-USER_UUID_2 = str(uuid.uuid4())
-USER_UUID_3 = str(uuid.uuid4())
-USER_UUID_4 = str(uuid.uuid4())
-USER_UUID_5 = str(uuid.uuid4())
+USER_UUID_1 = uuid.uuid4()
+USER_UUID_2 = uuid.uuid4()
+USER_UUID_3 = uuid.uuid4()
+USER_UUID_4 = uuid.uuid4()
+USER_UUID_5 = uuid.uuid4()
 
 UUID = uuid.uuid4()
 
@@ -134,11 +126,11 @@ class TestRoom(DBIntegrationTest):
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])  # fmt: skip
     @fixtures.db.room(users=[{'uuid': USER_UUID_2}, {'uuid': USER_UUID_3}])
     def test_list_by_user_uuids(self, room_1, room_2, room_3, _):
-        result = self._dao.room.list_([str(room_1.tenant_uuid)], USER_UUID_1)
+        result = self._dao.room.list_([room_1.tenant_uuid], USER_UUID_1)
         assert_that(result, contains_inanyorder(room_1, room_2, room_3))
 
         result = self._dao.room.list_(
-            [str(room_1.tenant_uuid)], USER_UUID_1, user_uuids=[USER_UUID_3]
+            [room_1.tenant_uuid], USER_UUID_1, user_uuids=[USER_UUID_3]
         )
         assert_that(result, contains_inanyorder(room_2, room_3))
 
@@ -282,7 +274,7 @@ class TestRoom(DBIntegrationTest):
         assert_that(users_by_room, equal_to(expected))
         assert_that(
             users_by_room.values(),
-            only_contains(all_of(has_length(2), has_item(USER_UUID_1))),
+            only_contains(all_of(has_length(2), has_item(str(USER_UUID_1)))),
         )
 
     @fixtures.db.room(users=[{'uuid': USER_UUID_1}, {'uuid': USER_UUID_2}])
@@ -635,9 +627,7 @@ class TestRoom(DBIntegrationTest):
 class TestRoomRelationships(DBIntegrationTest):
     @fixtures.db.room()
     def test_users_create(self, room):
-        room_user = RoomUser(
-            uuid=uuid.UUID(USER_UUID_1), tenant_uuid=UUID, wazo_uuid=UUID
-        )
+        room_user = RoomUser(uuid=USER_UUID_1, tenant_uuid=UUID, wazo_uuid=UUID)
         room.users = [room_user]
         self._session.flush()
 
@@ -659,10 +649,7 @@ class TestRoomRelationships(DBIntegrationTest):
     @fixtures.db.room()
     def test_users_get(self, room):
         room_user = RoomUser(
-            room_uuid=room.uuid,
-            uuid=uuid.UUID(USER_UUID_1),
-            tenant_uuid=UUID,
-            wazo_uuid=UUID,
+            room_uuid=room.uuid, uuid=USER_UUID_1, tenant_uuid=UUID, wazo_uuid=UUID
         )
         self._session.add(room_user)
         self._session.flush()
@@ -743,7 +730,7 @@ class TestRoomFindTenantByExternalId(DBIntegrationTest):
     def test_returns_tenant_when_external_id_matches(self, room):
         result = self._dao.room.find_tenant_by_external_id('ext-id-1', 'some-backend')
 
-        assert result == str(TENANT_1)
+        assert result == TENANT_1
 
     @fixtures.db.room(
         tenant_uuid=TENANT_1,

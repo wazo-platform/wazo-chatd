@@ -6,15 +6,15 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from flask import Response, request
 from xivo.auth_verifier import required_acl
-from xivo.tenant_flask_helpers import token
 
 from wazo_chatd.database.models import UserIdentity
 from wazo_chatd.http import AuthResource, ErrorCatchingResource
 from wazo_chatd.plugin_helpers.http import build_public_url, update_model_instance
-from wazo_chatd.plugin_helpers.tenant import get_tenant_uuids
+from wazo_chatd.plugin_helpers.tenant import get_tenant_uuids, get_token_uuids
 from wazo_chatd.plugins.connectors.exceptions import (
     ConnectorParseError,
     ConnectorTransientError,
@@ -160,7 +160,7 @@ class IdentityListResource(AuthResource):
         tenant_uuids = get_tenant_uuids(recurse=True)
         body = identity_create_schema.load(request.get_json(force=True))
 
-        user_uuid = str(body.pop('user_uuid'))
+        user_uuid = body.pop('user_uuid')
         tenant_uuid = self._service.get_user_tenant_uuid(tenant_uuids, user_uuid)
 
         backend = body['backend']
@@ -183,14 +183,14 @@ class IdentityItemResource(AuthResource):
         self._router = router
 
     @required_acl('chatd.identities.{identity_uuid}.read')
-    def get(self, identity_uuid: str) -> tuple[dict[str, Any], int]:
+    def get(self, identity_uuid: UUID) -> tuple[dict[str, Any], int]:
         tenant_uuids = get_tenant_uuids(recurse=True)
         identity = self._service.get_identity(tenant_uuids, identity_uuid)
 
         return identity_schema.dump(identity), 200
 
     @required_acl('chatd.identities.{identity_uuid}.update')
-    def put(self, identity_uuid: str) -> tuple[dict[str, Any], int]:
+    def put(self, identity_uuid: UUID) -> tuple[dict[str, Any], int]:
         tenant_uuids = get_tenant_uuids(recurse=True)
         identity = self._service.get_identity(tenant_uuids, identity_uuid)
         body = identity_update_schema.load(request.get_json(force=True))
@@ -201,11 +201,11 @@ class IdentityItemResource(AuthResource):
         return identity_schema.dump(identity), 200
 
     @required_acl('chatd.identities.{identity_uuid}.delete')
-    def delete(self, identity_uuid: str) -> tuple[str, int]:
+    def delete(self, identity_uuid: UUID) -> tuple[str, int]:
         tenant_uuids = get_tenant_uuids(recurse=True)
         identity = self._service.get_identity(tenant_uuids, identity_uuid)
 
-        tenant_uuid = str(identity.tenant_uuid)
+        tenant_uuid = identity.tenant_uuid
         backend = str(identity.backend)
         self._service.delete_identity(identity)
         self._router.reconcile_after_delete(tenant_uuid, backend)
@@ -220,11 +220,10 @@ class UserMeIdentityListResource(AuthResource):
     @required_acl('chatd.users.me.identities.read')
     def get(self) -> tuple[dict[str, Any], int]:
         params = user_identity_list_request_schema.load(request.args)
-        user_uuid = str(token.user_uuid)
+        user_uuid, _ = get_token_uuids()
         tenant_uuids = get_tenant_uuids(recurse=False)
 
-        if params['room_uuid'] is not None:
-            room_uuid = str(params['room_uuid'])
+        if (room_uuid := params['room_uuid']) is not None:
             identities = self._service.list_room_identities(
                 tenant_uuids, room_uuid, user_uuid
             )

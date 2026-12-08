@@ -1,4 +1,4 @@
-# Copyright 2022-2023 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2022-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from wazo_auth_client import Client as AuthClient
@@ -47,6 +47,6 @@ class Plugin:
 
         api.add_resource(
             TeamsPresenceResource,
-            '/users/<user_uuid>/teams/presence',
+            '/users/<uuid:user_uuid>/teams/presence',
             resource_class_args=(service,),
         )

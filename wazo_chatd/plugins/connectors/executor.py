@@ -7,6 +7,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable
 from typing import TypeVar
+from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -95,7 +96,7 @@ class DeliveryExecutor:
         notifier: AsyncNotifier,
         store: ConnectorStore,
     ) -> None:
-        self._wazo_uuid: str = str(config.get('uuid', ''))
+        self._wazo_uuid = UUID(config['uuid'])
         self._registry = registry
         self._notifier = notifier
         self._store = store
@@ -132,7 +133,7 @@ class DeliveryExecutor:
             )
             return None
         backend = str(sender_record.backend)
-        tenant_uuid = str(sender_record.tenant_uuid)
+        tenant_uuid = sender_record.tenant_uuid
 
         try:
             connector = await self._find_connector(backend, tenant_uuid)
@@ -324,11 +325,11 @@ class DeliveryExecutor:
         logger.info('Recovery: %d delivery(ies) to re-enqueue', len(recoverable))
         return recoverable
 
-    async def get_message_meta(self, message_uuid: str) -> MessageMeta | None:
+    async def get_message_meta(self, message_uuid: UUID) -> MessageMeta | None:
         return await self._dao.room.get_message_meta(message_uuid)
 
     async def list_pending_external_ids(
-        self, tenant_uuid: str, backend: str
+        self, tenant_uuid: UUID, backend: str
     ) -> list[str]:
         return await self._dao.room.list_pending_external_ids(tenant_uuid, backend)
 
@@ -397,10 +398,10 @@ class DeliveryExecutor:
             )
             return None
 
-        tenant_uuid = str(recipient_user.tenant_uuid)
+        tenant_uuid = recipient_user.tenant_uuid
 
         sender_user = resolved.get(sender_identity)
-        if sender_user and str(sender_user.tenant_uuid) != tenant_uuid:
+        if sender_user and sender_user.tenant_uuid != tenant_uuid:
             logger.info(
                 'Sender %s resolves to a user in tenant %s but recipient is in %s; '
                 'treating sender as external',
@@ -433,9 +434,9 @@ class DeliveryExecutor:
         return room, sender_participant, sender_user
 
     async def _get_or_create_room(
-        self, tenant_uuid: str, participants: list[RoomUser]
+        self, tenant_uuid: UUID, participants: list[RoomUser]
     ) -> Room:
-        lock_key = (tenant_uuid, tuple(sorted(str(p.uuid) for p in participants)))
+        lock_key = (tenant_uuid, tuple(sorted(p.uuid for p in participants)))
         async with self._room_creation_lock.acquire(lock_key):
             existing = await self._dao.room.find_room(tenant_uuid, participants)
             if existing is not None:
@@ -456,7 +457,7 @@ class DeliveryExecutor:
 
         signature = generate_message_signature(sender_identity, body)
         return await self._dao.room.find_matching_signature(
-            str(room.uuid), signature, ECHO_WINDOW_SECONDS
+            room.uuid, signature, ECHO_WINDOW_SECONDS  # type: ignore[arg-type]
         )
 
     def _build_inbound_message(
@@ -485,7 +486,7 @@ class DeliveryExecutor:
             room_uuid=room.uuid,
             content=inbound.body,
             user_uuid=sender_participant.uuid,
-            tenant_uuid=str(sender_participant.tenant_uuid),
+            tenant_uuid=sender_participant.tenant_uuid,
             wazo_uuid=self._wazo_uuid,
             meta=meta,
         )
@@ -533,7 +534,7 @@ class DeliveryExecutor:
         await self._notifier.delivery_status_updated(delivery, record)
         return record
 
-    async def _find_connector(self, backend: str, tenant_uuid: str) -> Connector:
+    async def _find_connector(self, backend: str, tenant_uuid: UUID) -> Connector:
         if connector := self._store.peek(backend, tenant_uuid):
             return connector
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 from base64 import urlsafe_b64decode
+from uuid import UUID
 
 from requests.exceptions import HTTPError
 from wazo_auth_client import Client as AuthClient
@@ -52,10 +53,10 @@ class TeamsService:
         self.notifier = notifier
         self.presence_service = presence_service
 
-        self._synchronizers: dict[str, SubscriptionRenewer] = {}
+        self._synchronizers: dict[UUID, SubscriptionRenewer] = {}
         self._db_lock = asyncio.locks.Lock()
 
-    async def create_subscription(self, user_uuid: str):
+    async def create_subscription(self, user_uuid: UUID) -> None:
         url = self.config['teams_presence']['microsoft_graph_url']
         try:
             user_config = await self._fetch_configuration(user_uuid)
@@ -73,7 +74,7 @@ class TeamsService:
         )
         synchronizer.start()
 
-    async def delete_subscription(self, user_uuid: str):
+    async def delete_subscription(self, user_uuid: UUID) -> None:
         synchronizer = self._synchronizers.pop(user_uuid, None)
         if not synchronizer:
             return
@@ -83,7 +84,7 @@ class TeamsService:
     def initialize(self):
         self.aio.schedule_coroutine(self._initialize())
 
-    def is_connected(self, user_uuid: str):
+    def is_connected(self, user_uuid: UUID) -> bool:
         return user_uuid in self._synchronizers
 
     def fetch_teams_presence(self, teams_user_id: str):
@@ -111,8 +112,8 @@ class TeamsService:
                 return None
             return state
 
-    def update_presence(self, state: str, user_uuid: str):
-        tenant_uuids = [self._synchronizers[user_uuid].tenant_uuid]
+    def update_presence(self, state: str, user_uuid: UUID) -> None:
+        tenant_uuids = [UUID(self._synchronizers[user_uuid].tenant_uuid)]
 
         dnd = state == 'unavailable'
         user = self.presence_service.get(tenant_uuids, user_uuid)
@@ -152,10 +153,10 @@ class TeamsService:
         )
 
         asyncio.gather(
-            *[self.create_subscription(user['uuid']) for user in results['items']]
+            *[self.create_subscription(UUID(user['uuid'])) for user in results['items']]
         )
 
-    async def _fetch_configuration(self, user_uuid) -> dict:
+    async def _fetch_configuration(self, user_uuid: UUID) -> dict:
         fetch = self._retry_fetch
 
         async with self._db_lock:
@@ -165,7 +166,7 @@ class TeamsService:
         tenant_uuid = str(users[0].tenant_uuid)
 
         token, domains = await asyncio.gather(
-            fetch(self.auth.external.get, 'microsoft', user_uuid, tenant_uuid),
+            fetch(self.auth.external.get, 'microsoft', str(user_uuid), tenant_uuid),
             fetch(self.confd.ingress_http.list, tenant_uuid=tenant_uuid),
         )
 
@@ -178,7 +179,7 @@ class TeamsService:
             'microsoft': self._decode_jwt(token['access_token']),
             'tenant_uuid': tenant_uuid,
             'token': token['access_token'],
-            'user_uuid': user_uuid,
+            'user_uuid': str(user_uuid),
         }
 
     async def _retry_fetch(self, fun, *args, **kwargs):
@@ -193,15 +194,20 @@ class TeamsService:
                 last_exc = exc
         raise last_exc
 
-    async def _update_confd_dnd(self, user_uuid, state):
-        result = await self.aio.execute(self.confd.users(user_uuid).get_service, 'dnd')
+    async def _update_confd_dnd(self, user_uuid: UUID, state: bool) -> None:
+        confd_user_uuid = str(user_uuid)
+        result = await self.aio.execute(
+            self.confd.users(confd_user_uuid).get_service, 'dnd'
+        )
         if result['enabled'] != state:
             await self.aio.execute(
-                self.confd.users(user_uuid).update_service, 'dnd', {'enabled': state}
+                self.confd.users(confd_user_uuid).update_service,
+                'dnd',
+                {'enabled': state},
             )
 
-    def user_uuid_from_teams(self, teams_user_id: str) -> str | None:
-        for synchronizer in self._synchronizers.values():
+    def user_uuid_from_teams(self, teams_user_id: str) -> UUID | None:
+        for user_uuid, synchronizer in self._synchronizers.items():
             if synchronizer.teams_user_id == teams_user_id:
-                return synchronizer.user_uuid
+                return user_uuid
         return None

@@ -23,6 +23,10 @@ module = [
     "wazo_chatd.database.queries.tenant",
     "wazo_chatd.database.queries.endpoint",
     "wazo_chatd.database.queries.channel",
+    "wazo_chatd.database.queries.room",
+    "wazo_chatd.database.queries.user_identity",
+    "wazo_chatd.database.queries.async_.room",
+    "wazo_chatd.database.queries.async_.user_identity",
 ]
 disallow_incomplete_defs = true
 
