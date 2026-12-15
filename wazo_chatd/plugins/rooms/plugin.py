@@ -1,6 +1,8 @@
 # Copyright 2019-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from uuid import UUID
+
 from .http import (
     UserMessageListResource,
     UserRoomListResource,
@@ -19,7 +21,7 @@ class Plugin:
         hooks = dependencies['hooks']
 
         notifier = RoomNotifier(bus_publisher)
-        service = RoomService(config['uuid'], dao, notifier, hooks)
+        service = RoomService(UUID(config['uuid']), dao, notifier, hooks)
 
         api.add_resource(
             UserRoomListResource, '/users/me/rooms', resource_class_args=[service]

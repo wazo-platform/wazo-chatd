@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 class RoomService:
     def __init__(
         self,
-        wazo_uuid: str,
+        wazo_uuid: UUID,
         dao: DAO,
         notifier: RoomNotifier,
         hooks: Hooks,
@@ -28,7 +28,7 @@ class RoomService:
         self._wazo_uuid = wazo_uuid
         self._hooks = hooks
 
-    def prepare_room_request(self, body: dict, tenant_uuid: str) -> dict:
+    def prepare_room_request(self, body: dict, tenant_uuid: UUID) -> dict:
         self._hooks.dispatch(
             'before_room_schema_validation', body, tenant_uuid, allow_raise=True
         )
@@ -75,12 +75,14 @@ class RoomService:
     def _set_default_message_values(self, message):
         message.wazo_uuid = self._wazo_uuid
 
-    def list_messages(self, room, viewer_uuid: str | None = None, **filter_parameters):
+    def list_messages(self, room, viewer_uuid: UUID | None = None, **filter_parameters):
         return self._dao.room.list_messages(
             room, viewer_uuid=viewer_uuid, **filter_parameters
         )
 
-    def count_messages(self, room, viewer_uuid: str | None = None, **filter_parameters):
+    def count_messages(
+        self, room, viewer_uuid: UUID | None = None, **filter_parameters
+    ):
         return self._dao.room.count_messages(
             room, viewer_uuid=viewer_uuid, **filter_parameters
         )

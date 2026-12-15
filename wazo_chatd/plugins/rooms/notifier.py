@@ -26,9 +26,7 @@ class RoomNotifier:
         if message.meta and not any(
             d.status == 'delivered' for d in message.meta.deliveries
         ):
-            recipients = [
-                u for u in recipients if str(u.uuid) == str(message.user_uuid)
-            ]
+            recipients = [u for u in recipients if u.uuid == message.user_uuid]
 
         for user in recipients:
             event = UserRoomMessageCreatedEvent(

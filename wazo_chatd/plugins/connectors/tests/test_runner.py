@@ -11,6 +11,7 @@ import unittest
 import unittest.mock
 from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 import pytest
 
@@ -25,11 +26,14 @@ from wazo_chatd.plugins.connectors.types import (
     TransportMode,
 )
 
+SERVICE_UUID = UUID('00000000-0000-4000-8000-0000000c4a7d')
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000000001')
+
 
 def _make_config() -> ConfigDict:
     return {
         'db_uri': 'postgresql://localhost/test',
-        'uuid': 'svc-uuid',
+        'uuid': str(SERVICE_UUID),
         'bus': {},
         'delivery': {'max_concurrent_tasks': 100},
     }
@@ -151,7 +155,7 @@ async def _run_poller_capturing_sleeps(
                 )
             )
         with contextlib.suppress(asyncio.CancelledError):
-            await loop._run_poller(('tenant', 'backend'), Mock())
+            await loop._run_poller((TENANT_UUID, 'backend'), Mock())
 
     return intervals
 
@@ -296,7 +300,7 @@ class TestDeliveryRunnerResetLoopState(unittest.IsolatedAsyncioTestCase):
         runner = self._make_runner()
 
         runner._tasks = {('inbound', 'sms_backend', 'ext-1', '0'): Mock()}
-        runner._pollers = {('tenant-x', 'sms_backend'): Mock()}
+        runner._pollers = {(TENANT_UUID, 'sms_backend'): Mock()}
         timer = Mock(spec=asyncio.TimerHandle)
         runner._scheduled_timers = {timer}
         runner._queue.append(_make_inbound())
@@ -574,7 +578,7 @@ class TestDeliveryRunnerPollCycle(unittest.IsolatedAsyncioTestCase):
         message = _make_inbound()
         instance = Mock(scan_inbound=Mock(return_value=[message]))
 
-        did_work = await loop._scan_inbound(instance, ('tenant', 'backend'))
+        did_work = await loop._scan_inbound(instance, (TENANT_UUID, 'backend'))
 
         assert did_work is True
         loop.enqueue_message.assert_any_call(message)
@@ -584,7 +588,7 @@ class TestDeliveryRunnerPollCycle(unittest.IsolatedAsyncioTestCase):
         instance = Mock()
         instance.track_outbound = Mock(return_value=[])
 
-        did_work = await loop._track_outbound(instance, 'tenant', 'backend')
+        did_work = await loop._track_outbound(instance, TENANT_UUID, 'backend')
 
         assert did_work is False
         instance.track_outbound.assert_not_called()
@@ -597,7 +601,7 @@ class TestDeliveryRunnerPollCycle(unittest.IsolatedAsyncioTestCase):
         instance = Mock()
         instance.track_outbound = Mock(return_value=[update])
 
-        did_work = await loop._track_outbound(instance, 'tenant', 'backend')
+        did_work = await loop._track_outbound(instance, TENANT_UUID, 'backend')
 
         assert did_work is True
         instance.track_outbound.assert_called_once_with(['ext-1', 'ext-2'])
@@ -612,7 +616,7 @@ class TestDeliveryRunnerPollCycle(unittest.IsolatedAsyncioTestCase):
 
         instance = Mock(scan_inbound=async_scan)
 
-        did_work = await loop._scan_inbound(instance, ('tenant', 'backend'))
+        did_work = await loop._scan_inbound(instance, (TENANT_UUID, 'backend'))
 
         assert did_work is True
         loop.enqueue_message.assert_any_call(message)
@@ -621,7 +625,7 @@ class TestDeliveryRunnerPollCycle(unittest.IsolatedAsyncioTestCase):
         loop = self._make_loop()
         instance = Mock(scan_inbound=Mock(side_effect=RuntimeError('boom')))
 
-        did_work = await loop._scan_inbound(instance, ('tenant', 'backend'))
+        did_work = await loop._scan_inbound(instance, (TENANT_UUID, 'backend'))
 
         assert did_work is False
         loop.enqueue_message.assert_not_called()
@@ -834,7 +838,7 @@ class TestListenerRunnerReconcile(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(3600)
 
         instance.listen = fake_listen
-        key = ('tenant-a', 'push')
+        key = (TENANT_UUID, 'push')
 
         runner._reconcile({key: instance})
 
@@ -857,7 +861,7 @@ class TestListenerRunnerReconcile(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(3600)
 
         instance.listen = fake_listen
-        key = ('tenant-a', 'push')
+        key = (TENANT_UUID, 'push')
 
         runner._reconcile({key: instance})
         task = runner._listeners[key]
@@ -872,7 +876,7 @@ class TestListenerRunnerReconcile(unittest.IsolatedAsyncioTestCase):
 class TestDeliveryRunnerSynchronizePollers(unittest.IsolatedAsyncioTestCase):
     async def test_spawns_poller_for_poll_mode_instance(self) -> None:
         loop = _build_loop_for_modes({'sms_backend': 'poll'})
-        key = ('tenant-a', 'sms_backend')
+        key = (TENANT_UUID, 'sms_backend')
         loop._store.items.return_value = [(key, _mock_instance('sms_backend'))]
 
         loop._synchronize_pollers()
@@ -883,7 +887,7 @@ class TestDeliveryRunnerSynchronizePollers(unittest.IsolatedAsyncioTestCase):
 
     async def test_does_not_spawn_poller_for_webhook_mode(self) -> None:
         loop = _build_loop_for_modes({'sms_backend': 'webhook'})
-        key = ('tenant-a', 'sms_backend')
+        key = (TENANT_UUID, 'sms_backend')
         loop._store.items.return_value = [(key, _mock_instance('sms_backend'))]
 
         loop._synchronize_pollers()
@@ -892,7 +896,7 @@ class TestDeliveryRunnerSynchronizePollers(unittest.IsolatedAsyncioTestCase):
 
     async def test_idempotent_does_not_spawn_duplicate(self) -> None:
         loop = _build_loop_for_modes({'sms_backend': 'poll'})
-        key = ('tenant-a', 'sms_backend')
+        key = (TENANT_UUID, 'sms_backend')
         loop._store.items.return_value = [(key, _mock_instance('sms_backend'))]
 
         loop._synchronize_pollers()
@@ -905,7 +909,7 @@ class TestDeliveryRunnerSynchronizePollers(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancels_poller_for_evicted_instance(self) -> None:
         loop = _build_loop_for_modes({'sms_backend': 'poll'})
-        key = ('tenant-a', 'sms_backend')
+        key = (TENANT_UUID, 'sms_backend')
         loop._store.items.return_value = [(key, _mock_instance('sms_backend'))]
 
         loop._synchronize_pollers()
