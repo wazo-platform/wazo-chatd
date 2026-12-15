@@ -117,8 +117,8 @@ class TestDBPresenceInitiator(DBIntegrationTest):
     def test_initiate_user_services(self, _, user):
         confd_users = [
             {
-                'uuid': USER_UUID,
-                'tenant_uuid': TENANT_UUID,
+                'uuid': str(USER_UUID),
+                'tenant_uuid': str(TENANT_UUID),
                 'services': {'dnd': {'enabled': True}},
             },
         ]
