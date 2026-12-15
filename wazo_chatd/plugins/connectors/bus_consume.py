@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 if TYPE_CHECKING:
     from wazo_chatd.bus import BusConsumer
@@ -28,7 +29,7 @@ class BusEventHandler:
             self.bus.subscribe(event, handler)
 
     def on_external_auth_changed(self, payload: dict) -> None:
-        tenant_uuid = payload['uuid']
+        tenant_uuid = UUID(payload['uuid'])
         backend = payload['external_auth_name']
         logger.debug(
             'Invalidating connector cache for tenant=%s backend=%s',
