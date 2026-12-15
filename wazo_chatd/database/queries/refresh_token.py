@@ -3,6 +3,7 @@
 
 from collections.abc import Sequence
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import Boolean, Text, tuple_
 from sqlalchemy.orm import joinedload
@@ -54,7 +55,7 @@ class RefreshTokenDAO:
     def create_all(self, refresh_tokens: list[RefreshToken]) -> None:
         bulk_insert(self.session, refresh_tokens)
 
-    def delete_by_keys(self, keys: Sequence[tuple[str, str]]) -> None:
+    def delete_by_keys(self, keys: Sequence[tuple[str, UUID]]) -> None:
         bulk_delete(
             self.session,
             RefreshToken,

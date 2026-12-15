@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
@@ -22,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.associationproxy import association_proxy
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy.orm import Mapped, declarative_base, relationship
 from sqlalchemy.schema import Index, UniqueConstraint
 from sqlalchemy_utils import UUIDType, generic_repr
 
@@ -38,7 +39,7 @@ Base: type[DeclarativeMeta] = declarative_base()
 class Tenant(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_tenant'
 
-    uuid = Column(UUIDType(), primary_key=True)
+    uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
 
 
 @generic_repr
@@ -46,8 +47,8 @@ class User(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_user'
     __table_args__ = (Index('chatd_user__idx__tenant_uuid', 'tenant_uuid'),)
 
-    uuid = Column(UUIDType(), primary_key=True)
-    tenant_uuid: UUIDType = Column(
+    uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
+    tenant_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_tenant.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -87,9 +88,9 @@ class Session(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_session'
     __table_args__ = (Index('chatd_session__idx__user_uuid', 'user_uuid'),)
 
-    uuid = Column(UUIDType(), primary_key=True)
+    uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
     mobile = Column(Boolean, nullable=False, default=False)
-    user_uuid: UUIDType = Column(
+    user_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_user.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -104,7 +105,7 @@ class RefreshToken(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_refresh_token'
 
     client_id = Column(Text, nullable=False, primary_key=True)
-    user_uuid: UUIDType = Column(
+    user_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_user.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -125,7 +126,7 @@ class Line(Base):  # type: ignore[misc, valid-type]
     )
 
     id = Column(Integer, primary_key=True)
-    user_uuid: UUIDType = Column(
+    user_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_user.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -194,11 +195,11 @@ class Room(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_room'
     __table_args__ = (Index('chatd_room__idx__tenant_uuid', 'tenant_uuid'),)
 
-    uuid = Column(
+    uuid: Mapped[UUID] = Column(
         UUIDType(), server_default=text('uuid_generate_v4()'), primary_key=True
     )
     name = Column(Text)
-    tenant_uuid: UUIDType = Column(
+    tenant_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_tenant.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -225,14 +226,14 @@ class RoomUser(Base):  # type: ignore[misc, valid-type]
         Index('chatd_room_user__idx__uuid', 'uuid'),
     )
 
-    room_uuid: UUIDType = Column(
+    room_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_room.uuid', ondelete='CASCADE'),
         primary_key=True,
     )
-    uuid = Column(UUIDType(), primary_key=True)
-    tenant_uuid = Column(UUIDType(), primary_key=True)
-    wazo_uuid = Column(UUIDType(), primary_key=True)
+    uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
+    tenant_uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
+    wazo_uuid: Mapped[UUID] = Column(UUIDType(), primary_key=True)
 
     # External participants: "+15559876", "bob@remote.wazo.io", etc.
     # None for internal Wazo users.
@@ -244,19 +245,19 @@ class RoomMessage(Base):  # type: ignore[misc, valid-type]
     __tablename__ = 'chatd_room_message'
     __table_args__ = (Index('chatd_room_message__idx__room_uuid', 'room_uuid'),)
 
-    uuid = Column(
+    uuid: Mapped[UUID] = Column(
         UUIDType(), server_default=text('uuid_generate_v4()'), primary_key=True
     )
-    room_uuid: UUIDType = Column(
+    room_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_room.uuid', ondelete='CASCADE'),
         nullable=False,
     )
     content = Column(Text)
     alias = Column(String(256))
-    user_uuid = Column(UUIDType(), nullable=False)
-    tenant_uuid = Column(UUIDType(), nullable=False)
-    wazo_uuid = Column(UUIDType(), nullable=False)
+    user_uuid: Mapped[UUID] = Column(UUIDType(), nullable=False)
+    tenant_uuid: Mapped[UUID] = Column(UUIDType(), nullable=False)
+    wazo_uuid: Mapped[UUID] = Column(UUIDType(), nullable=False)
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -282,15 +283,15 @@ class UserIdentity(Base):  # type: ignore[misc, valid-type]
         Index('chatd_user_identity__idx__user_uuid', 'user_uuid'),
     )
 
-    uuid = Column(
+    uuid: Mapped[UUID] = Column(
         UUIDType(), server_default=text('uuid_generate_v4()'), primary_key=True
     )
-    tenant_uuid: UUIDType = Column(
+    tenant_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_tenant.uuid', ondelete='CASCADE'),
         nullable=False,
     )
-    user_uuid: UUIDType = Column(
+    user_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_user.uuid', ondelete='CASCADE'),
         nullable=False,
@@ -321,12 +322,12 @@ class MessageMeta(Base):  # type: ignore[misc, valid-type]
         ),
     )
 
-    message_uuid: UUIDType = Column(
+    message_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_room_message.uuid', ondelete='CASCADE'),
         primary_key=True,
     )
-    sender_identity_uuid: UUIDType = Column(
+    sender_identity_uuid: Mapped[UUID | None] = Column(
         UUIDType(),
         ForeignKey('chatd_user_identity.uuid', ondelete='SET NULL'),
         nullable=True,
@@ -377,7 +378,7 @@ class MessageDelivery(Base):  # type: ignore[misc, valid-type]
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    message_uuid: UUIDType = Column(
+    message_uuid: Mapped[UUID] = Column(
         UUIDType(),
         ForeignKey('chatd_message_meta.message_uuid', ondelete='CASCADE'),
         nullable=False,
@@ -386,7 +387,9 @@ class MessageDelivery(Base):  # type: ignore[misc, valid-type]
     backend = Column(String, nullable=False)
     type_ = Column('type', String, nullable=False)
     external_id = Column(String, nullable=True)
-    retry_count = Column(SmallInteger, nullable=False, default=0, server_default='0')
+    retry_count: Mapped[int] = Column(
+        SmallInteger, nullable=False, default=0, server_default='0'
+    )
 
     meta: RelationshipProperty[MessageMeta] = relationship(
         'MessageMeta',
@@ -445,7 +448,7 @@ class DeliveryRecord(Base):  # type: ignore[misc, valid-type]
     )
     status = Column(String, nullable=False)
     reason = Column(String, nullable=True)
-    timestamp = Column(
+    timestamp: Mapped[datetime] = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         server_default=text("(now() at time zone 'utc')"),
