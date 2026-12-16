@@ -1,4 +1,4 @@
-# Copyright 2019-2023 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2019-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import uuid
@@ -70,3 +70,17 @@ class TestRefreshToken(DBIntegrationTest):
 
         self._session.expire_all()
         assert_that(refresh_token.mobile, equal_to(mobile))
+
+    @fixtures.db.refresh_token()
+    @fixtures.db.refresh_token()
+    def test_delete_by_keys(self, deleted, kept):
+        client_id, user_uuid = deleted.client_id, deleted.user_uuid
+
+        self._dao.refresh_token.delete_by_keys([(client_id, user_uuid)])
+
+        self._session.expire_all()
+        assert_that(self._dao.refresh_token.find(user_uuid, client_id), equal_to(None))
+        assert_that(
+            self._dao.refresh_token.find(kept.user_uuid, kept.client_id),
+            equal_to(kept),
+        )
