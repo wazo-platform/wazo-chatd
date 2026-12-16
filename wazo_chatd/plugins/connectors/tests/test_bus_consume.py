@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import unittest
 from unittest.mock import Mock
+from uuid import UUID
 
 from wazo_chatd.plugins.connectors.bus_consume import BusEventHandler
+
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000001000')
 
 
 class TestBusEventHandler(unittest.TestCase):
@@ -14,15 +17,28 @@ class TestBusEventHandler(unittest.TestCase):
         router = Mock()
         handler = BusEventHandler(Mock(), router)
         payload = {
-            'uuid': 'tenant-uuid',
+            'uuid': str(TENANT_UUID),
             'external_auth_name': 'sms_backend',
         }
 
         handler.on_external_auth_changed(payload)
 
         router.invalidate_backend_cache.assert_called_once_with(
-            'tenant-uuid', 'sms_backend'
+            TENANT_UUID, 'sms_backend'
         )
+        tenant_uuid = router.invalidate_backend_cache.call_args.args[0]
+        assert type(tenant_uuid) is UUID
+
+    def test_a_null_or_malformed_tenant_uuid_raises_and_calls_nothing(self) -> None:
+        router = Mock()
+        handler = BusEventHandler(Mock(), router)
+
+        for invalid in (None, 'not-a-uuid'):
+            payload = {'uuid': invalid, 'external_auth_name': 'sms_backend'}
+
+            with self.assertRaises((TypeError, ValueError)):
+                handler.on_external_auth_changed(payload)
+        assert router.mock_calls == []
 
     def test_subscribe_registers_added_updated_and_deleted(self) -> None:
         bus = Mock()

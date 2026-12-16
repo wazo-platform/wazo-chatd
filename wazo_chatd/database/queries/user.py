@@ -53,26 +53,23 @@ class UserDAO:
     def count(self, tenant_uuids, **filter_parameters):
         return self._get_users_query(tenant_uuids, **filter_parameters).count()
 
-    def list_uuids(self) -> set[str]:
-        return {str(uuid) for (uuid,) in self.session.query(User.uuid).all()}
+    def list_uuids(self) -> set[UUID]:
+        return {uuid for (uuid,) in self.session.query(User.uuid).all()}
 
     def list_uuids_with_tenant_uuids(self) -> list[tuple[UUID, UUID]]:
         return self.session.query(User.uuid, User.tenant_uuid).all()
 
-    def list_dnd(self) -> dict[str, bool]:
-        return {
-            str(uuid): dnd
-            for uuid, dnd in self.session.query(User.uuid, User.do_not_disturb).all()
-        }
+    def list_dnd(self) -> dict[UUID, bool]:
+        return dict(self.session.query(User.uuid, User.do_not_disturb).all())
 
     def delete(self, user):
         self.session.delete(user)
         self.session.flush()
 
-    def delete_by_uuids(self, uuids: Sequence[str]) -> None:
+    def delete_by_uuids(self, uuids: Sequence[UUID]) -> None:
         bulk_delete(self.session, User, User.uuid, uuids)
 
-    def update_dnd(self, dnd_by_uuid: Iterable[tuple[str, bool]]) -> None:
+    def update_dnd(self, dnd_by_uuid: Iterable[tuple[UUID, bool]]) -> None:
         bulk_update(
             self.session,
             User,

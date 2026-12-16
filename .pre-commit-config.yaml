@@ -38,6 +38,7 @@ repos:
         language_version: "3.11"
         additional_dependencies:
           - "alembic"
+          - "sqlalchemy==1.4.46"
           - "sqlalchemy2-stubs"
           - "types-requests"
           - "types-pyyaml"

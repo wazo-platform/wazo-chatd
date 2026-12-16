@@ -6,6 +6,7 @@ from __future__ import annotations
 import unittest
 import uuid
 from unittest.mock import Mock
+from uuid import UUID
 
 import pytest
 
@@ -13,7 +14,8 @@ from wazo_chatd.plugin_helpers.dependencies import MessageContext
 from wazo_chatd.plugin_helpers.hooks import Hooks
 from wazo_chatd.plugins.rooms.services import RoomService
 
-WAZO_UUID = 'test-wazo-uuid'
+WAZO_UUID = UUID('00000000-0000-4000-8000-000000001000')
+TENANT_UUID = UUID('00000000-0000-4000-8000-000000001001')
 
 
 class TestRoomServiceCreate(unittest.TestCase):
@@ -28,7 +30,7 @@ class TestRoomServiceCreate(unittest.TestCase):
             self.hooks,
         )
         self.room = Mock(
-            tenant_uuid='tenant-uuid',
+            tenant_uuid=TENANT_UUID,
             users=[Mock(tenant_uuid=None, wazo_uuid=None)],
         )
 

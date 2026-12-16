@@ -96,7 +96,7 @@ class TestInboundWebhook(ConnectorIntegrationTest):
 
         assert response.status_code == 204
 
-        expected_uuid = str(make_uuid5(str(TOKEN_TENANT_UUID), 'test:+15559876'))
+        expected_uuid = str(make_uuid5(TOKEN_TENANT_UUID, 'test:+15559876'))
 
         def room_rendered_with_external_sender():
             messages = self.chatd.rooms.search_messages_from_user(
@@ -632,7 +632,7 @@ class TestMultiChannelRoom(ConnectorIntegrationTest):
         room,
     ):
         room_uuid = room['uuid']
-        expected_uuid = str(make_uuid5(str(TOKEN_TENANT_UUID), 'test:+15559876'))
+        expected_uuid = str(make_uuid5(TOKEN_TENANT_UUID, 'test:+15559876'))
 
         sender_participant = next(
             u for u in room['users'] if u['uuid'] != str(TOKEN_USER_UUID)

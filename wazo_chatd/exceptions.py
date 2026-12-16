@@ -1,6 +1,8 @@
 # Copyright 2019-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from uuid import UUID
+
 from xivo.rest_api_helpers import APIException
 
 
@@ -54,7 +56,7 @@ class UnknownRoomException(APIException):
 
 
 class UnknownUserIdentityException(APIException):
-    def __init__(self, identity_uuid: str) -> None:
+    def __init__(self, identity_uuid: UUID) -> None:
         msg = f'No such user identity: "{identity_uuid}"'
         details = {'uuid': str(identity_uuid)}
         super().__init__(404, msg, 'unknown-user-identity', details, 'identities')

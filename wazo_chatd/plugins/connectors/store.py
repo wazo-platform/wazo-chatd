@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from requests.exceptions import HTTPError, RequestException
 
@@ -26,7 +27,7 @@ from wazo_chatd.plugins.connectors.registry import ConnectorRegistry
 if TYPE_CHECKING:
     from wazo_auth_client import Client as AuthClient
 
-CacheKey = tuple[str, str]
+CacheKey = tuple[UUID, str]
 
 DEFAULT_CACHE_TTL: float = 300.0
 POPULATE_CONCURRENCY: int = 20
@@ -71,10 +72,10 @@ class ConnectorStore:
             return False
         return self._populated.exception() is None
 
-    def peek(self, backend: str, tenant_uuid: str) -> Connector | None:
+    def peek(self, backend: str, tenant_uuid: UUID) -> Connector | None:
         return self._cache.get((tenant_uuid, backend))
 
-    def populate(self, tenant_backends: Iterable[tuple[str, str]]) -> None:
+    def populate(self, tenant_backends: Iterable[tuple[UUID, str]]) -> None:
         if not self._populate_lock.acquire(blocking=False):
             return
 
@@ -122,10 +123,10 @@ class ConnectorStore:
     async def wait_populated(self) -> None:
         await asyncio.wrap_future(self._populated)
 
-    def batch_find(self, pairs: Iterable[tuple[str, str]]) -> None:
+    def batch_find(self, pairs: Iterable[tuple[UUID, str]]) -> None:
         self._fetch_batch(set(pairs))
 
-    def _fetch_batch(self, pairs: set[tuple[str, str]]) -> None:
+    def _fetch_batch(self, pairs: set[tuple[UUID, str]]) -> None:
         # At scale, consider direct async httpx (bypasses the
         # wazo_auth_client sync pool) — trades off wire-format coupling.
         if not pairs:
@@ -154,7 +155,7 @@ class ConnectorStore:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    def drop(self, backend: str, tenant_uuid: str) -> None:
+    def drop(self, backend: str, tenant_uuid: UUID) -> None:
         key = (tenant_uuid, backend)
         with self._fetch_lock:
             self._cache.pop(key, None)
@@ -162,12 +163,12 @@ class ConnectorStore:
             if key in self._pending_fetches:
                 self._cache_epoch[key] = self._cache_epoch.get(key, 0) + 1
 
-    def get(self, backend: str, tenant_uuid: str) -> Connector:
+    def get(self, backend: str, tenant_uuid: UUID) -> Connector:
         if (cached := self._get_cached(backend, tenant_uuid)) is not None:
             return cached
         return self._fetch(backend, tenant_uuid)
 
-    def find(self, backend: str, tenant_uuid: str) -> Connector | None:
+    def find(self, backend: str, tenant_uuid: UUID) -> Connector | None:
         try:
             return self.get(backend, tenant_uuid)
         except UnknownBackendException:
@@ -190,16 +191,16 @@ class ConnectorStore:
             )
         return None
 
-    async def refresh(self, backend: str, tenant_uuid: str) -> Connector | None:
+    async def refresh(self, backend: str, tenant_uuid: UUID) -> Connector | None:
         return await asyncio.to_thread(self.find, backend, tenant_uuid)
 
-    def _get_cached(self, backend: str, tenant_uuid: str) -> Connector | None:
+    def _get_cached(self, backend: str, tenant_uuid: UUID) -> Connector | None:
         key = (tenant_uuid, backend)
         if time.monotonic() > self._expires_at.get(key, 0.0):
             return None
         return self._cache.get(key)
 
-    def _fetch(self, backend: str, tenant_uuid: str) -> Connector:
+    def _fetch(self, backend: str, tenant_uuid: UUID) -> Connector:
         key = (tenant_uuid, backend)
         is_leader = False
 
@@ -227,7 +228,7 @@ class ConnectorStore:
                 self._pending_fetches.pop(key, None)
                 self._cache_epoch.pop(key, None)
 
-    def _do_fetch(self, backend: str, tenant_uuid: str) -> Connector:
+    def _do_fetch(self, backend: str, tenant_uuid: UUID) -> Connector:
         key = (tenant_uuid, backend)
 
         if backend not in self._registry.available_backends():
@@ -240,7 +241,7 @@ class ConnectorStore:
             try:
                 provider_config = dict(
                     self._auth_client.external.get_config(
-                        backend, tenant_uuid=tenant_uuid
+                        backend, tenant_uuid=str(tenant_uuid)
                     )
                 )
             except HTTPError as e:
@@ -257,7 +258,7 @@ class ConnectorStore:
 
         backend_cls = self._registry.get_backend(backend)
         connector_config = self._connectors_config.get(backend, {})
-        instance = backend_cls(tenant_uuid, provider_config, connector_config)
+        instance = backend_cls(str(tenant_uuid), provider_config, connector_config)
 
         with self._fetch_lock:
             cached = self._cache_epoch.get(key, 0) == epoch_before

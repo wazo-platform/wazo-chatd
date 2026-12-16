@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import and_, distinct, exc, func, select
 from sqlalchemy.dialects.postgresql import array_agg
@@ -36,7 +37,7 @@ class AsyncRoomDAO:
 
     async def list_pending_external_ids(
         self,
-        tenant_uuid: str,
+        tenant_uuid: UUID,
         backend: str,
         limit: int = 100,
     ) -> list[str]:
@@ -94,7 +95,7 @@ class AsyncRoomDAO:
         result = await self.session.execute(stmt)
         return result.unique().scalar_one_or_none()
 
-    async def get_message_meta(self, message_uuid: str) -> MessageMeta | None:
+    async def get_message_meta(self, message_uuid: UUID) -> MessageMeta | None:
         stmt = (
             select(MessageMeta)
             .options(
@@ -197,7 +198,7 @@ class AsyncRoomDAO:
 
     async def find_matching_signature(
         self,
-        room_uuid: str,
+        room_uuid: UUID,
         signature: str,
         window_seconds: int = 60,
     ) -> MessageMeta | None:
@@ -267,7 +268,7 @@ class AsyncRoomDAO:
 
     async def find_room(
         self,
-        tenant_uuid: str,
+        tenant_uuid: UUID,
         participants: list[RoomUser],
     ) -> Room | None:
         participant_uuids = [p.uuid for p in participants]
@@ -301,7 +302,7 @@ class AsyncRoomDAO:
 
     async def create_room(
         self,
-        tenant_uuid: str,
+        tenant_uuid: UUID,
         participants: list[RoomUser],
     ) -> Room:
         room = Room(tenant_uuid=tenant_uuid, users=participants)

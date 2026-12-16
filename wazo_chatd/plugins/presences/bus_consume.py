@@ -1,8 +1,10 @@
-# Copyright 2019-2025 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2019-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import logging
 from functools import partial, wraps
+from typing import Any
+from uuid import UUID
 
 from wazo_chatd.database.helpers import session_scope
 from wazo_chatd.database.models import (
@@ -99,9 +101,9 @@ class BusEventHandler:
             bus_consumer.subscribe(event, handler)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.USER)
-    def _user_created(self, event):
-        user_uuid = event['uuid']
-        tenant_uuid = event['tenant_uuid']
+    def _user_created(self, event: dict[str, Any]) -> None:
+        user_uuid = UUID(event['uuid'])
+        tenant_uuid = UUID(event['tenant_uuid'])
         with session_scope():
             tenant = self._dao.tenant.find_or_create(tenant_uuid)
             logger.debug('Create user "%s"', user_uuid)
@@ -109,36 +111,36 @@ class BusEventHandler:
             self._dao.user.create(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.USER)
-    def _user_deleted(self, event):
-        user_uuid = event['uuid']
-        tenant_uuid = event['tenant_uuid']
+    def _user_deleted(self, event: dict[str, Any]) -> None:
+        user_uuid = UUID(event['uuid'])
+        tenant_uuid = UUID(event['tenant_uuid'])
         with session_scope():
             user = self._dao.user.get([tenant_uuid], user_uuid)
             logger.debug('Delete user "%s"', user_uuid)
             self._dao.user.delete(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.TENANT)
-    def _tenant_created(self, event):
-        tenant_uuid = event['uuid']
+    def _tenant_created(self, event: dict[str, Any]) -> None:
+        tenant_uuid = UUID(event['uuid'])
         with session_scope():
             logger.debug('Create tenant "%s"', tenant_uuid)
             tenant = Tenant(uuid=tenant_uuid)
             self._dao.tenant.create(tenant)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.TENANT)
-    def _tenant_deleted(self, event):
-        tenant_uuid = event['uuid']
+    def _tenant_deleted(self, event: dict[str, Any]) -> None:
+        tenant_uuid = UUID(event['uuid'])
         with session_scope():
             tenant = self._dao.tenant.get(tenant_uuid)
             logger.debug('Delete tenant "%s"', tenant_uuid)
             self._dao.tenant.delete(tenant)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.SESSION)
-    def _session_created(self, event):
+    def _session_created(self, event: dict[str, Any]) -> None:
+        session_uuid = UUID(event['uuid'])
+        tenant_uuid = UUID(event['tenant_uuid'])
+        user_uuid = UUID(event['user_uuid'])
         mobile = event['mobile']
-        session_uuid = event['uuid']
-        tenant_uuid = event['tenant_uuid']
-        user_uuid = event['user_uuid']
         with session_scope():
             try:
                 user = self._dao.user.get([tenant_uuid], user_uuid)
@@ -154,10 +156,10 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.SESSION)
-    def _session_deleted(self, event):
-        session_uuid = event['uuid']
-        tenant_uuid = event['tenant_uuid']
-        user_uuid = event['user_uuid']
+    def _session_deleted(self, event: dict[str, Any]) -> None:
+        session_uuid = UUID(event['uuid'])
+        tenant_uuid = UUID(event['tenant_uuid'])
+        user_uuid = UUID(event['user_uuid'])
         with session_scope():
             try:
                 user = self._dao.user.get([tenant_uuid], user_uuid)
@@ -173,10 +175,10 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.REFRESH_TOKEN)
-    def _refresh_token_created(self, event):
+    def _refresh_token_created(self, event: dict[str, Any]) -> None:
+        tenant_uuid = UUID(event['tenant_uuid'])
+        user_uuid = UUID(event['user_uuid'])
         mobile = event['mobile']
-        tenant_uuid = event['tenant_uuid']
-        user_uuid = event['user_uuid']
         client_id = event['client_id']
         with session_scope():
             try:
@@ -197,9 +199,9 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.REFRESH_TOKEN)
-    def _refresh_token_deleted(self, event):
-        tenant_uuid = event['tenant_uuid']
-        user_uuid = event['user_uuid']
+    def _refresh_token_deleted(self, event: dict[str, Any]) -> None:
+        tenant_uuid = UUID(event['tenant_uuid'])
+        user_uuid = UUID(event['user_uuid'])
         client_id = event['client_id']
         with session_scope():
             try:
@@ -218,10 +220,10 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.USER)
-    def _user_line_associated(self, event):
+    def _user_line_associated(self, event: dict[str, Any]) -> None:
+        user_uuid = UUID(event['user']['uuid'])
+        tenant_uuid = UUID(event['user']['tenant_uuid'])
         line_id = event['line']['id']
-        user_uuid = event['user']['uuid']
-        tenant_uuid = event['user']['tenant_uuid']
         endpoint_name = extract_endpoint_from_line(event['line'])
         with session_scope():
             user = self._dao.user.get([tenant_uuid], user_uuid)
@@ -243,10 +245,10 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.USER)
-    def _user_line_dissociated(self, event):
+    def _user_line_dissociated(self, event: dict[str, Any]) -> None:
+        user_uuid = UUID(event['user']['uuid'])
+        tenant_uuid = UUID(event['user']['tenant_uuid'])
         line_id = event['line']['id']
-        user_uuid = event['user']['uuid']
-        tenant_uuid = event['user']['tenant_uuid']
         with session_scope():
             user = self._dao.user.get([tenant_uuid], user_uuid)
             line = self._dao.line.get(line_id)
@@ -255,9 +257,9 @@ class BusEventHandler:
             self._notifier.updated(user)
 
     @BusInitiatorHandler.unlock_after_fetched(Resource.USER)
-    def _user_dnd_updated(self, event):
-        user_uuid = event['user_uuid']
-        tenant_uuid = event['tenant_uuid']
+    def _user_dnd_updated(self, event: dict[str, Any]) -> None:
+        user_uuid = UUID(event['user_uuid'])
+        tenant_uuid = UUID(event['tenant_uuid'])
         enabled = event['enabled']
         with session_scope():
             user = self._dao.user.get([tenant_uuid], user_uuid)

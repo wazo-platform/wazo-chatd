@@ -4,6 +4,7 @@ show_error_codes = true
 check_untyped_defs = true
 warn_unused_configs = true
 ignore_missing_imports = true
+plugins = ["sqlalchemy.ext.mypy.plugin"]
 
 # Tests use unittest.mock and hamcrest extensively — Mock/AsyncMock
 # patterns and hamcrest matchers trigger false positives.
@@ -23,6 +24,10 @@ module = [
     "wazo_chatd.database.queries.tenant",
     "wazo_chatd.database.queries.endpoint",
     "wazo_chatd.database.queries.channel",
+    "wazo_chatd.database.queries.room",
+    "wazo_chatd.database.queries.user_identity",
+    "wazo_chatd.database.queries.async_.room",
+    "wazo_chatd.database.queries.async_.user_identity",
 ]
 disallow_incomplete_defs = true
 
